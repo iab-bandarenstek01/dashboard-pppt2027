@@ -43,6 +43,7 @@ import {
 import { PusatJabatanChatSection } from './PusatJabatanChatSection';
 import { DashboardPusatSection } from './DashboardPusatSection';
 import { PusatPelaporanSection } from './PusatPelaporanSection';
+import { KewanganCatalog, KewanganCatalogRow } from './KewanganCatalog';
 
 const OS_META: Array<{
   key: 'os21000' | 'os24000' | 'os27000' | 'os29000';
@@ -751,7 +752,133 @@ export const PusatPage: React.FC = () => {
     [pusatOfficers, pusatPrograms]
   );
 
-  const pusatBelanjaSebenarCard = peruntukanDiluluskan - pusatPool.bakiPusatUntukAgihan.total;
+  const pusatProgramFinance = useMemo(
+    () => getProgramFinanceAggregate(pusatPrograms, true),
+    [pusatPrograms]
+  );
+
+  const pusatKewanganCatalogRows: KewanganCatalogRow[] = useMemo(() => {
+    const pusUpper = (selectedPusat || '').trim().toUpperCase();
+    const agihanRecs = (jabatanAllocations || []).filter(
+      (r) => (r.pusat || '').trim().toUpperCase() === pusUpper && Number(r.tahun) === effectiveAgihanYear
+    );
+    const agihanJabSet = new Set(agihanRecs.map((r) => (r.jabatan || '').trim().toUpperCase()).filter(Boolean));
+
+    const pullbackRecs = (jabatanPullbacks || []).filter(
+      (r) => (r.pusat || '').trim().toUpperCase() === pusUpper && Number(r.tahun) === effectiveAgihanYear
+    );
+    let pbAsal = 0;
+    let pbPenjimatan = 0;
+    pullbackRecs.forEach((r) => {
+      if (r.sumberBaki === 'PENJIMATAN') pbPenjimatan += Number(r.jumlah) || 0;
+      else pbAsal += Number(r.jumlah) || 0;
+    });
+
+    const activeSumberTags = Object.entries(peruntukanPusatStats.bySumber)
+      .filter(([, tot]) => tot.total > 0)
+      .map(([sk, tot]) => `${sk}: ${formatRMWithPrefix(tot.total)}`);
+
+    const belanjaPoolOs = {
+      os21000: peruntukanPusatStats.overall.os21000 - pusatPool.bakiPusatUntukAgihan.os21000,
+      os24000: peruntukanPusatStats.overall.os24000 - pusatPool.bakiPusatUntukAgihan.os24000,
+      os27000: peruntukanPusatStats.overall.os27000 - pusatPool.bakiPusatUntukAgihan.os27000,
+      os29000: peruntukanPusatStats.overall.os29000 - pusatPool.bakiPusatUntukAgihan.os29000,
+      total: peruntukanDiluluskan - pusatPool.bakiPusatUntukAgihan.total,
+    };
+
+    const basePct = peruntukanDiluluskan;
+
+    return [
+      {
+        id: 'pusat-diluluskan',
+        code: 'KP-01',
+        label: 'Peruntukan Diluluskan Pusat',
+        description:
+          'Jumlah keseluruhan peruntukan diluluskan daripada Page Peruntukan mengikut sumber kewangan dan pecahan Objek Sebagai (OS).',
+        metaTags:
+          activeSumberTags.length > 0
+            ? [`${activeSumberTags.length} Sumber Kewangan`, ...activeSumberTags]
+            : ['Tiada sumber kewangan aktif'],
+        tone: 'blue',
+        amounts: peruntukanPusatStats.overall,
+        percentBase: basePct,
+      },
+      {
+        id: 'pusat-diagihkan',
+        code: 'KP-02',
+        label: 'Jumlah Peruntukan Diagihkan ke Jabatan',
+        description: `Agihan rasmi yang telah disalurkan daripada pool Pusat kepada jabatan di bawahnya bagi tahun ${effectiveAgihanYear}.`,
+        metaTags: [
+          `${agihanRecs.length} Rekod Agihan`,
+          `${agihanJabSet.size} Jabatan Penerima`,
+        ],
+        tone: 'violet',
+        amounts: pusatPool.jumlahDiagihkanKeJabatan,
+        percentBase: basePct,
+      },
+      {
+        id: 'pusat-ditarik',
+        code: 'KP-03',
+        label: 'Jumlah Peruntukan Ditarik / Dipulangkan',
+        description: `Jumlah baki asal dan baki penjimatan yang ditarik balik atau dipulangkan oleh jabatan ke pool Pusat bagi tahun ${effectiveAgihanYear}.`,
+        metaTags: [
+          `${pullbackRecs.length} Rekod`,
+          `Baki Asal: ${formatRMWithPrefix(pbAsal)}`,
+          `Penjimatan: ${formatRMWithPrefix(pbPenjimatan)}`,
+        ],
+        tone: 'rose',
+        amounts: pusatPool.jumlahDitarikDariJabatan,
+        percentBase: basePct,
+      },
+      {
+        id: 'pusat-belanja-pool',
+        code: 'KP-04',
+        label: 'Belanja Sebenar (Pengeluaran Bersih Pool Pusat)',
+        description:
+          'Peruntukan bersih Pusat yang telah dikeluarkan kepada jabatan (Peruntukan Diluluskan ditolak Baki Tersedia Untuk Agihan).',
+        metaTags: [`Tahun Pool: ${effectiveAgihanYear}`],
+        tone: 'amber',
+        amounts: belanjaPoolOs,
+        percentBase: basePct,
+      },
+      {
+        id: 'pusat-belanja-program',
+        code: 'KP-05',
+        label: 'Belanja Sebenar Program (Status Selesai & Tanggung)',
+        description: `Perbelanjaan sebenar yang direkodkan pada peringkat program di bawah Pusat ini (${filterTahun === 'SEMUA' ? 'Semua Tahun' : `Tahun ${filterTahun}`}).`,
+        metaTags: [
+          `${pusatPrograms.length} Program`,
+          `BK65 Program: ${formatRMWithPrefix(pusatProgramFinance.diagihkan.total)}`,
+          `Penjimatan Program: ${formatRMWithPrefix(pusatProgramFinance.penjimatan.total)}`,
+        ],
+        tone: 'cyan',
+        amounts: pusatProgramFinance.belanja,
+        percentBase: basePct,
+      },
+      {
+        id: 'pusat-baki-pool',
+        code: 'KP-06',
+        label: 'Baki Tersedia Untuk Agihan Pusat',
+        description:
+          'Baki semasa pool Pusat yang masih tersedia untuk diagihkan kepada jabatan (Peruntukan Diluluskan - Diagihkan + Ditarik).',
+        metaTags: [`Had Agihan Tahun ${effectiveAgihanYear}`],
+        tone: 'emerald',
+        amounts: pusatPool.bakiPusatUntukAgihan,
+        percentBase: basePct,
+      },
+    ];
+  }, [
+    selectedPusat,
+    jabatanAllocations,
+    jabatanPullbacks,
+    effectiveAgihanYear,
+    peruntukanPusatStats,
+    peruntukanDiluluskan,
+    pusatPool,
+    pusatPrograms.length,
+    pusatProgramFinance,
+    filterTahun,
+  ]);
 
   if (!canAccess) {
     return (
@@ -1158,54 +1285,14 @@ export const PusatPage: React.FC = () => {
               )}
             </div>
 
-            {/* Kumpulan 3: Kewangan Pusat */}
-            <div className="space-y-2">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-amber-700 block">
-                Ringkasan Kewangan Pusat
-              </span>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3">
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
-                    Peruntukan Diluluskan
-                  </span>
-                  <span className="text-sm font-black text-amber-800 font-mono tabular-nums mt-1 block whitespace-nowrap">
-                    {formatRMWithPrefix(peruntukanDiluluskan)}
-                  </span>
-                </div>
-                <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3">
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
-                    Jumlah Peruntukan Diagihkan
-                  </span>
-                  <span className="text-sm font-black text-amber-800 font-mono tabular-nums mt-1 block whitespace-nowrap">
-                    {formatRMWithPrefix(pusatPool.jumlahDiagihkanKeJabatan.total)}
-                  </span>
-                </div>
-                <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3">
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
-                    Jumlah Peruntukan Ditarik
-                  </span>
-                  <span className="text-sm font-black text-amber-800 font-mono tabular-nums mt-1 block whitespace-nowrap">
-                    {formatRMWithPrefix(pusatPool.jumlahDitarikDariJabatan.total)}
-                  </span>
-                </div>
-                <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3">
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
-                    Baki Tersedia Utk Agihan
-                  </span>
-                  <span className="text-sm font-black text-amber-800 font-mono tabular-nums mt-1 block whitespace-nowrap">
-                    {formatRMWithPrefix(pusatPool.bakiPusatUntukAgihan.total)}
-                  </span>
-                </div>
-                <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3">
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
-                    Belanja Sebenar
-                  </span>
-                  <span className="text-sm font-black text-amber-800 font-mono tabular-nums mt-1 block whitespace-nowrap">
-                    {formatRMWithPrefix(pusatBelanjaSebenarCard)}
-                  </span>
-                </div>
-              </div>
-            </div>
+            {/* Kumpulan 3: Katalog Ringkasan Kewangan Pusat */}
+            <KewanganCatalog
+              title="Katalog Ringkasan Kewangan Pusat"
+              subtitle={`Perincian pecahan Objek Sebagai (OS), nisbah peruntukan serta rekod transaksi bagi ${selectedPusat || '-'}.`}
+              headerBadge={`${filterTahun === 'SEMUA' ? 'SEMUA TAHUN' : `TAHUN ${filterTahun}`} · ${pusatKewanganCatalogRows.length} ITEM KATALOG`}
+              headerTone="indigo"
+              rows={pusatKewanganCatalogRows}
+            />
 
             {/* Kumpulan 4: Agihan Mengikut Jabatan Master Data */}
             {masterJabatansForPusat.length > 0 && (

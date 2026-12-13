@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { PusatJabatanChatSection } from './PusatJabatanChatSection';
 import { DashboardJabatanSection } from './DashboardJabatanSection';
+import { KewanganCatalog, KewanganCatalogRow } from './KewanganCatalog';
 
 const OS_META: Array<{
   key: 'os21000' | 'os24000' | 'os27000' | 'os29000';
@@ -479,6 +480,100 @@ export const JabatanPage: React.FC = () => {
     [jabatanOfficers, jabatanPrograms]
   );
 
+  const jabatanKewanganCatalogRows: KewanganCatalogRow[] = useMemo(() => {
+    const basePct = jabatanSummary.diluluskan.total;
+    return [
+      {
+        id: 'jab-diluluskan',
+        code: 'KJ-01',
+        label: 'Peruntukan Diluluskan Jabatan',
+        description:
+          'Jumlah peruntukan yang diterima daripada Ketua Pusat melalui rekod agihan rasmi mengikut pecahan OS.',
+        metaTags: [
+          `${jabatanSummary.agihanCount} Kali Agihan Diterima`,
+          parentPusat && parentPusat !== '-' ? `Pusat: ${parentPusat}` : 'Pusat Induk',
+        ],
+        tone: 'blue',
+        amounts: jabatanSummary.diluluskan,
+        percentBase: basePct,
+      },
+      {
+        id: 'jab-diagihkan',
+        code: 'KJ-02',
+        label: 'Peruntukan Diagihkan ke Program (BK65)',
+        description:
+          'Jumlah peruntukan BK65 yang diperuntukkan bagi program aktif di bawah Jabatan (tidak termasuk program berstatus Batal).',
+        metaTags: [`${jabatanSummary.programCount} Program Aktif`],
+        tone: 'violet',
+        amounts: jabatanSummary.diagihkan,
+        percentBase: basePct,
+      },
+      {
+        id: 'jab-belanja',
+        code: 'KJ-03',
+        label: 'Belanja Sebenar & Komitmen Program',
+        description:
+          'Mengambil nilai belanja sebenar bagi program berstatus SELESAI / TANGGUNG serta nilai BK65 bagi program aktif yang belum selesai.',
+        metaTags: [`${jabatanSummary.programCount} Program Direkod`],
+        tone: 'amber',
+        amounts: jabatanSummary.belanjaSebenar,
+        percentBase: basePct,
+      },
+      {
+        id: 'jab-baki-asal',
+        code: 'KJ-04',
+        label: 'Baki (Asal) Belum Diagihkan',
+        description:
+          'Lebihan peruntukan diluluskan yang masih belum diperuntukkan ke program (Peruntukan Diluluskan - Peruntukan Diagihkan).',
+        metaTags: [
+          `Sedia Dipulangkan: ${formatRMWithPrefix(jabatanSummary.availableTarikAsal.total)}`,
+        ],
+        tone: 'cyan',
+        amounts: jabatanSummary.bakiAsal,
+        percentBase: basePct,
+      },
+      {
+        id: 'jab-penjimatan',
+        code: 'KJ-05',
+        label: 'Penjimatan (Baki Penjimatan Program)',
+        description:
+          'Lebihan peruntukan BK65 berbanding perbelanjaan sebenar program (Peruntukan Diagihkan - Belanja Sebenar).',
+        metaTags: [
+          `Sedia Dipulangkan: ${formatRMWithPrefix(jabatanSummary.availableTarikPenjimatan.total)}`,
+        ],
+        tone: 'purple',
+        amounts: jabatanSummary.bakiPenjimatan,
+        percentBase: basePct,
+      },
+      {
+        id: 'jab-ditarik',
+        code: 'KJ-06',
+        label: 'Peruntukan Ditarik / Dipulangkan',
+        description:
+          'Jumlah baki asal dan baki penjimatan yang telah dipulangkan oleh Jabatan atau ditarik semula oleh Pusat.',
+        metaTags: [
+          `${jabatanSummary.pullbackCount} Rekod`,
+          `Asal: ${formatRMWithPrefix(jabatanSummary.ditarikAsal.total)}`,
+          `Penjimatan: ${formatRMWithPrefix(jabatanSummary.ditarikPenjimatan.total)}`,
+        ],
+        tone: 'rose',
+        amounts: jabatanSummary.ditarik,
+        percentBase: basePct,
+      },
+      {
+        id: 'jab-baki-terkini',
+        code: 'KJ-07',
+        label: 'Baki Terkini Jabatan',
+        description:
+          'Jumlah baki akhir tersedia jabatan selepas ditolak rekod penarikan/pemulangan (Baki Asal + Baki Penjimatan - Ditarik).',
+        metaTags: ['Had Rujukan Daftar Program Baharu'],
+        tone: 'emerald',
+        amounts: jabatanSummary.jumlahBakiTerkini,
+        percentBase: basePct,
+      },
+    ];
+  }, [jabatanSummary, parentPusat]);
+
   if (!canAccess) {
     return (
       <div className="max-w-4xl mx-auto py-16 px-4">
@@ -831,62 +926,14 @@ export const JabatanPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Kumpulan 3: Kewangan Jabatan (Merah) */}
-            <div className="space-y-2">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-rose-700 block">
-                Ringkasan Kewangan Jabatan
-              </span>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                <div className="group bg-rose-100/80 border border-rose-300 hover:bg-rose-200 hover:border-rose-800 hover:ring-1 hover:ring-rose-800 rounded-xl p-3 transition-all">
-                  <span className="text-[10px] font-bold uppercase text-rose-900/80 group-hover:text-rose-950 block">
-                    Peruntukan Diluluskan
-                  </span>
-                  <span className="text-sm font-black text-rose-700 group-hover:text-rose-950 font-mono tabular-nums mt-1 block whitespace-nowrap">
-                    {formatRMWithPrefix(jabatanSummary.diluluskan.total)}
-                  </span>
-                </div>
-                <div className="group bg-rose-100/80 border border-rose-300 hover:bg-rose-200 hover:border-rose-800 hover:ring-1 hover:ring-rose-800 rounded-xl p-3 transition-all">
-                  <span className="text-[10px] font-bold uppercase text-rose-900/80 group-hover:text-rose-950 block">
-                    Peruntukan Diagihkan
-                  </span>
-                  <span className="text-sm font-black text-rose-700 group-hover:text-rose-950 font-mono tabular-nums mt-1 block whitespace-nowrap">
-                    {formatRMWithPrefix(jabatanSummary.diagihkan.total)}
-                  </span>
-                </div>
-                <div className="group bg-rose-100/80 border border-rose-300 hover:bg-rose-200 hover:border-rose-800 hover:ring-1 hover:ring-rose-800 rounded-xl p-3 transition-all">
-                  <span className="text-[10px] font-bold uppercase text-rose-900/80 group-hover:text-rose-950 block">
-                    Belanja Sebenar
-                  </span>
-                  <span className="text-sm font-black text-rose-700 group-hover:text-rose-950 font-mono tabular-nums mt-1 block whitespace-nowrap">
-                    {formatRMWithPrefix(jabatanSummary.belanjaSebenar.total)}
-                  </span>
-                </div>
-                <div className="group bg-rose-100/80 border border-rose-300 hover:bg-rose-200 hover:border-rose-800 hover:ring-1 hover:ring-rose-800 rounded-xl p-3 transition-all">
-                  <span className="text-[10px] font-bold uppercase text-rose-900/80 group-hover:text-rose-950 block">
-                    Peruntukan Ditarik
-                  </span>
-                  <span className="text-sm font-black text-rose-700 group-hover:text-rose-950 font-mono tabular-nums mt-1 block whitespace-nowrap">
-                    {formatRMWithPrefix(jabatanSummary.ditarik.total)}
-                  </span>
-                </div>
-                <div className="group bg-rose-100/80 border border-rose-300 hover:bg-rose-200 hover:border-rose-800 hover:ring-1 hover:ring-rose-800 rounded-xl p-3 transition-all">
-                  <span className="text-[10px] font-bold uppercase text-rose-900/80 group-hover:text-rose-950 block">
-                    Baki Terkini
-                  </span>
-                  <span className="text-sm font-black text-rose-700 group-hover:text-rose-950 font-mono tabular-nums mt-1 block whitespace-nowrap">
-                    {formatRMWithPrefix(jabatanSummary.jumlahBakiTerkini.total)}
-                  </span>
-                </div>
-                <div className="group bg-rose-100/80 border border-rose-300 hover:bg-rose-200 hover:border-rose-800 hover:ring-1 hover:ring-rose-800 rounded-xl p-3 transition-all">
-                  <span className="text-[10px] font-bold uppercase text-rose-900/80 group-hover:text-rose-950 block">
-                    Penjimatan
-                  </span>
-                  <span className="text-sm font-black text-rose-700 group-hover:text-rose-950 font-mono tabular-nums mt-1 block whitespace-nowrap">
-                    {formatRMWithPrefix(jabatanSummary.bakiPenjimatan.total)}
-                  </span>
-                </div>
-              </div>
-            </div>
+            {/* Kumpulan 3: Katalog Ringkasan Kewangan Jabatan */}
+            <KewanganCatalog
+              title="Katalog Ringkasan Kewangan Jabatan"
+              subtitle={`Perincian pecahan Objek Sebagai (OS), nisbah perbelanjaan serta kedudukan baki bagi ${selectedJabatan || '-'}.`}
+              headerBadge={`${filterTahun === 'SEMUA' ? 'SEMUA TAHUN' : `TAHUN ${filterTahun}`} · ${jabatanKewanganCatalogRows.length} ITEM KATALOG`}
+              headerTone="teal"
+              rows={jabatanKewanganCatalogRows}
+            />
           </div>
         )}
       </section>
