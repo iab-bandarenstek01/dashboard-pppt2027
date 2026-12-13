@@ -195,7 +195,6 @@ export const PusatPage: React.FC = () => {
   const [expandedSections, setExpandedSections] = useState<{
     statistikPusat: boolean;
     dashboardPusat: boolean;
-    peruntukanPusat: boolean;
     s2: boolean;
     s2b: boolean;
     s2c: boolean;
@@ -204,7 +203,6 @@ export const PusatPage: React.FC = () => {
   }>({
     statistikPusat: true,
     dashboardPusat: false,
-    peruntukanPusat: false,
     s2: false,
     s2b: false,
     s2c: false,
@@ -1283,6 +1281,33 @@ export const PusatPage: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              {/* Agihan Mengikut Jabatan (Data Induk) */}
+              {masterJabatansForPusat.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-sky-700 block">
+                    Agihan Mengikut Jabatan (Data Induk)
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {masterJabatansForPusat.map((jab) => {
+                      const agihanTotal = agihanMatrix.totalsByJab[jab]?.total ?? 0;
+                      return (
+                        <div
+                          key={jab}
+                          className="bg-sky-50/60 border border-sky-200 rounded-xl p-3"
+                        >
+                          <span className="text-[10px] font-bold uppercase text-slate-500 block leading-snug">
+                            Agihan {jab}
+                          </span>
+                          <span className="text-sm font-black text-sky-800 font-mono tabular-nums mt-1 block whitespace-nowrap">
+                            {formatRMWithPrefix(agihanTotal)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Kumpulan 3: Katalog Ringkasan Kewangan Pusat */}
@@ -1293,33 +1318,6 @@ export const PusatPage: React.FC = () => {
               headerTone="indigo"
               rows={pusatKewanganCatalogRows}
             />
-
-            {/* Kumpulan 4: Agihan Mengikut Jabatan Master Data */}
-            {masterJabatansForPusat.length > 0 && (
-              <div className="space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-sky-700 block">
-                  Agihan Mengikut Jabatan (Data Induk)
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {masterJabatansForPusat.map((jab) => {
-                    const agihanTotal = agihanMatrix.totalsByJab[jab]?.total ?? 0;
-                    return (
-                      <div
-                        key={jab}
-                        className="bg-sky-50/60 border border-sky-200 rounded-xl p-3"
-                      >
-                        <span className="text-[10px] font-bold uppercase text-slate-500 block leading-snug">
-                          Agihan {jab}
-                        </span>
-                        <span className="text-sm font-black text-sky-800 font-mono tabular-nums mt-1 block whitespace-nowrap">
-                          {formatRMWithPrefix(agihanTotal)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </div>
         )}
       </section>
@@ -1341,99 +1339,7 @@ export const PusatPage: React.FC = () => {
       />
 
       {/* ================================================================= */}
-      {/* 4. PERUNTUKAN DILULUSKAN MENGIKUT PECAHAN OS (DARI PAGE PERUNTUKAN) */}
-      {/* ================================================================= */}
-      <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-        <button
-          type="button"
-          onClick={() => toggleSection('peruntukanPusat')}
-          className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-        >
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
-              4. Peruntukan Diluluskan Pusat · Pecahan OS (Page Peruntukan)
-            </span>
-            <h3 className="text-base font-bold text-slate-900 mt-0.5">
-              Peruntukan Diluluskan Mengikut Pecahan OS ({selectedPusat || '-'})
-            </h3>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Hanya pecahan OS yang menerima peruntukan (&gt; RM 0.00) daripada Page Peruntukan dipaparkan.
-            </p>
-          </div>
-          <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-            <span className="text-sm font-black text-blue-800 font-mono tabular-nums">
-              {formatRMWithPrefix(peruntukanDiluluskan)}
-            </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg whitespace-nowrap">
-              <span>{expandedSections.peruntukanPusat ? 'Sembunyi' : 'Papar'}</span>
-              {expandedSections.peruntukanPusat ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
-              )}
-            </span>
-          </div>
-        </button>
-
-        {expandedSections.peruntukanPusat && (
-          <div className="px-6 pb-6 pt-3 border-t border-slate-100">
-            {activeOsList.length === 0 ? (
-              <div className="py-6 px-4 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200">
-                Tiada pecahan OS menerima peruntukan (RM 0.00) daripada Page Peruntukan bagi Pusat dan tahun yang dipilih.
-              </div>
-            ) : (
-              <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                <table className="w-full text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-slate-900 text-white uppercase tracking-wider text-[10px]">
-                      <th className="py-2.5 px-3 text-left min-w-[200px]">SUMBER KEWANGAN</th>
-                      {activeOsList.map((osItem) => (
-                        <th key={osItem.key} className="py-2.5 px-3 text-right">
-                          {osItem.label} (RM)
-                        </th>
-                      ))}
-                      <th className="py-2.5 px-3 text-right bg-slate-800">JUMLAH DILULUSKAN (RM)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {Object.entries(peruntukanPusatStats.bySumber)
-                      .filter(([, tot]) => tot.total > 0)
-                      .map(([sk, tot]) => (
-                        <tr key={sk} className="hover:bg-slate-50/70">
-                          <td className="py-2.5 px-3 font-bold text-slate-900">{sk}</td>
-                          {activeOsList.map((osItem) => (
-                            <td key={osItem.key} className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
-                              {formatRM(tot[osItem.key])}
-                            </td>
-                          ))}
-                          <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-blue-900 bg-blue-50/40">
-                            {formatRM(tot.total)}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="bg-slate-100 font-black text-slate-900 border-t-2 border-slate-300">
-                      <td className="py-3 px-3 uppercase">JUMLAH PERUNTUKAN DILULUSKAN</td>
-                      {activeOsList.map((osItem) => (
-                        <td key={osItem.key} className="py-3 px-3 text-right font-mono tabular-nums">
-                          {formatRM(peruntukanPusatStats.overall[osItem.key])}
-                        </td>
-                      ))}
-                      <td className="py-3 px-3 text-right font-mono tabular-nums text-blue-900 bg-blue-100/60">
-                        {formatRMWithPrefix(peruntukanPusatStats.overall.total)}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* ================================================================= */}
-      {/* 2. NAMA-NAMA JABATAN DI BAWAH PUSAT (DENGAN PECAHAN OS & TARIK)   */}
+      {/* 4. SENARAI JABATAN & PECAHAN OS KEWANGAN                          */}
       {/* ================================================================= */}
       <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
         <button
@@ -1443,7 +1349,7 @@ export const PusatPage: React.FC = () => {
         >
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
-              5. Senarai Jabatan &amp; Pecahan OS Kewangan
+              4. Senarai Jabatan &amp; Pecahan OS Kewangan
             </span>
             <h3 className="text-base font-bold text-slate-900 mt-0.5">
               Nama-Nama Jabatan di Bawah {selectedPusat}
@@ -1781,7 +1687,7 @@ export const PusatPage: React.FC = () => {
         >
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
-              6. Agihan Kepada Jabatan Mengikut OS
+              5. Agihan Kepada Jabatan Mengikut OS
             </span>
             <h3 className="text-base font-bold text-slate-900 mt-0.5">
               Pengurusan Agihan Peruntukan Pusat ke Jabatan ({effectiveAgihanYear})
@@ -2067,7 +1973,7 @@ export const PusatPage: React.FC = () => {
         >
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
-              7. Rekod Agihan Kepada Jabatan Mengikut Pecahan OS
+              6. Rekod Agihan Kepada Jabatan Mengikut Pecahan OS
             </span>
             <h3 className="text-base font-bold text-slate-900 mt-0.5">
               Rekod Agihan Kepada Setiap Jabatan Oleh Ketua Pusat ({filterTahun === 'SEMUA' ? 'Semua Tahun' : filterTahun})
@@ -2227,7 +2133,7 @@ export const PusatPage: React.FC = () => {
       {canUsePusatJabatanChat && (
         <PusatJabatanChatSection
           mode="pusat"
-          sectionNumber="8."
+          sectionNumber="7."
           isExpanded={expandedSections.chat}
           onToggleExpand={() => toggleSection('chat')}
           title="Komunikasi Baki, Penarikan & Pemulangan Peruntukan"
@@ -2252,9 +2158,10 @@ export const PusatPage: React.FC = () => {
       )}
 
       {/* ================================================================= */}
-      {/* 9. MODUL PELAPORAN RASMI PUSAT                                    */}
+      {/* 8. MODUL PELAPORAN RASMI PUSAT                                    */}
       {/* ================================================================= */}
       <PusatPelaporanSection
+        sectionNumber={canUsePusatJabatanChat ? '8.' : '7.'}
         selectedPusat={selectedPusat}
         filterTahun={filterTahun}
         jabatansUnderPusat={jabatansUnderPusat}

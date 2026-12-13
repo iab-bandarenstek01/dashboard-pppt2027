@@ -37,18 +37,118 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/auth_users/$(request.auth.uid)).data;
     }
 
-    function isActiveStaff() {
+    function isBootstrappedSuperAdminEmail() {
       return isSignedIn() && (
         request.auth.token.email == 'aman@iab.internal' ||
-        request.auth.token.email == 'iab-1248@moe-dl.edu.my' ||
+        (
+          request.auth.token.email_verified == true &&
+          request.auth.token.email is string &&
+          request.auth.token.email.lower() in ['iab-1248@moe-dl.edu.my', 'amantaro2027a@gmail.com']
+        )
+      );
+    }
+
+    function matchesVerifiedUserEmailExact(data) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && data.keys().hasAny(['emel'])
+        && data.emel is string
+        && (data.emel == request.auth.token.email || data.emel == request.auth.token.email.lower());
+    }
+
+    function matchesVerifiedUserEmail(data) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && data.keys().hasAny(['emel'])
+        && data.emel is string
+        && data.emel.lower() == request.auth.token.email.lower();
+    }
+
+    function matchesVerifiedPegawaiEmail(adminId) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/pegawai/$(adminId))
+        && get(/databases/$(database)/documents/pegawai/$(adminId)).data.keys().hasAny(['emel'])
+        && get(/databases/$(database)/documents/pegawai/$(adminId)).data.emel is string
+        && get(/databases/$(database)/documents/pegawai/$(adminId)).data.emel.trim().lower() == request.auth.token.email.lower();
+    }
+
+    function canAutoProvisionAdminFromPegawai(adminId, data) {
+      return matchesVerifiedPegawaiEmail(adminId)
+        && data.id == adminId
+        && data.role == 'ADMIN'
+        && data.levelId == 'P_PB'
+        && data.isActive == true
+        && (!('authUid' in data) || data.authUid == request.auth.uid)
+        && (!('emel' in data) || (data.emel is string && data.emel.trim().lower() == request.auth.token.email.lower()))
+        && data.pageAccess is map
+        && data.pageAccess.size() == 2
+        && data.pageAccess['PERINCIAN PROGRAM'] == 'edit'
+        && data.pageAccess['PEGAWAI'] == 'edit'
+        && data.allowedPages is list
+        && data.allowedPages.size() == 2
+        && 'PERINCIAN PROGRAM' in data.allowedPages
+        && 'PEGAWAI' in data.allowedPages
+        && (
+          (data.jabatanAccess is map && data.jabatanAccess.size() == 0 && data.allowedJabatans is list && data.allowedJabatans.size() == 0) ||
+          (
+            get(/databases/$(database)/documents/pegawai/$(adminId)).data.keys().hasAny(['jabatan']) &&
+            get(/databases/$(database)/documents/pegawai/$(adminId)).data.jabatan is string &&
+            data.allowedJabatans is list &&
+            data.allowedJabatans.size() == 1 &&
+            data.allowedJabatans[0] == get(/databases/$(database)/documents/pegawai/$(adminId)).data.jabatan &&
+            data.jabatanAccess is map &&
+            data.jabatanAccess.size() == 1 &&
+            get(/databases/$(database)/documents/pegawai/$(adminId)).data.jabatan in data.jabatanAccess &&
+            data.jabatanAccess[get(/databases/$(database)/documents/pegawai/$(adminId)).data.jabatan] == 'view'
+          )
+        );
+    }
+
+    function matchesAdminDocPermissions(data, adminDoc) {
+      return (
+          ('isActive' in adminDoc && data.isActive == adminDoc.isActive) ||
+          (!('isActive' in adminDoc) && data.isActive == true)
+        )
+        && (
+          data.role == adminDoc.role ||
+          (data.role == 'SUPER_ADMIN' && ('levelId' in adminDoc) && adminDoc.levelId == 'SUPER_ADMIN')
+        )
+        && (
+          ('levelId' in adminDoc && data.levelId == adminDoc.levelId) ||
+          (!('levelId' in adminDoc) && data.levelId == (adminDoc.role == 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'URUS_SETIA'))
+        )
+        && (
+          ('pageAccess' in adminDoc && data.pageAccess == adminDoc.pageAccess) ||
+          (!('pageAccess' in adminDoc) && data.pageAccess == {})
+        )
+        && (
+          ('jabatanAccess' in adminDoc && data.jabatanAccess == adminDoc.jabatanAccess) ||
+          (!('jabatanAccess' in adminDoc) && data.jabatanAccess == {})
+        )
+        && (
+          ('allowedPages' in adminDoc && data.allowedPages == adminDoc.allowedPages) ||
+          (!('allowedPages' in adminDoc) && data.allowedPages == [])
+        )
+        && (
+          ('allowedJabatans' in adminDoc && data.allowedJabatans == adminDoc.allowedJabatans) ||
+          (!('allowedJabatans' in adminDoc) && data.allowedJabatans == [])
+        );
+    }
+
+    function isActiveStaff() {
+      return isSignedIn() && (
+        isBootstrappedSuperAdminEmail() ||
         (hasAuthRecord() && authRecord().isActive == true)
       );
     }
 
     function isSuperAdmin() {
       return isSignedIn() && (
-        request.auth.token.email == 'aman@iab.internal' ||
-        request.auth.token.email == 'iab-1248@moe-dl.edu.my' ||
+        isBootstrappedSuperAdminEmail() ||
         (
           hasAuthRecord() &&
           authRecord().isActive == true &&
@@ -346,18 +446,30 @@ service cloud.firestore {
         isSuperAdmin() ||
         hasPageRead('ADMIN MONITORING DASHBOARD') ||
         authEmailMatchesId(adminId) ||
-        (existing().keys().hasAny(['authUid']) && existing().authUid == request.auth.uid)
+        (existing().keys().hasAny(['authUid']) && existing().authUid == request.auth.uid) ||
+        matchesVerifiedUserEmail(existing()) ||
+        matchesVerifiedPegawaiEmail(adminId)
       );
-      allow list: if isSignedIn() && (isSuperAdmin() || hasPageRead('ADMIN MONITORING DASHBOARD'));
+      allow list: if isSignedIn() && (
+        isSuperAdmin() ||
+        hasPageRead('ADMIN MONITORING DASHBOARD') ||
+        matchesVerifiedUserEmailExact(existing())
+      );
       allow create: if isValidId(adminId) && isValidAdmin(incoming()) && (
         isSuperAdmin() ||
-        (isSignedIn() && adminId == 'AMAN' && request.auth.token.email == 'aman@iab.internal')
+        (isSignedIn() && adminId == 'AMAN' && isBootstrappedSuperAdminEmail()) ||
+        canAutoProvisionAdminFromPegawai(adminId, incoming())
       );
       allow update: if isValidId(adminId) && isValidAdmin(incoming()) && (
         isSuperAdmin() ||
         (
           isSignedIn() &&
-          (authEmailMatchesId(adminId) || (existing().keys().hasAny(['authUid']) && existing().authUid == request.auth.uid)) &&
+          (
+            authEmailMatchesId(adminId) ||
+            (existing().keys().hasAny(['authUid']) && existing().authUid == request.auth.uid) ||
+            matchesVerifiedUserEmail(existing()) ||
+            matchesVerifiedPegawaiEmail(adminId)
+          ) &&
           incoming().diff(existing()).affectedKeys().hasOnly(['photoUrl', 'noHp', 'emel', 'lastLoginAt', 'authUid', 'firebaseAuthSynced', 'password']) &&
           (!('password' in incoming().diff(existing()).affectedKeys()) || (incoming().password is string && incoming().password.size() >= 1 && incoming().password.size() <= 128))
         )
@@ -374,9 +486,21 @@ service cloud.firestore {
         (
           isSignedIn() &&
           request.auth.uid == uid &&
-          request.auth.token.email == 'aman@iab.internal' &&
+          isBootstrappedSuperAdminEmail() &&
           incoming().adminId == 'AMAN' &&
           incoming().role == 'SUPER_ADMIN'
+        ) ||
+        (
+          isSignedIn() &&
+          request.auth.uid == uid &&
+          exists(/databases/$(database)/documents/admins/$(incoming().adminId)) &&
+          (
+            authEmailMatchesId(incoming().adminId) ||
+            (get(/databases/$(database)/documents/admins/$(incoming().adminId)).data.keys().hasAny(['authUid']) && get(/databases/$(database)/documents/admins/$(incoming().adminId)).data.authUid == request.auth.uid) ||
+            matchesVerifiedUserEmail(get(/databases/$(database)/documents/admins/$(incoming().adminId)).data) ||
+            matchesVerifiedPegawaiEmail(incoming().adminId)
+          ) &&
+          matchesAdminDocPermissions(incoming(), get(/databases/$(database)/documents/admins/$(incoming().adminId)).data)
         )
       );
       allow delete: if isSuperAdmin() && isValidId(uid);

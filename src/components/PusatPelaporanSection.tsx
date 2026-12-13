@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 
 interface PusatPelaporanSectionProps {
+  sectionNumber?: string;
   selectedPusat: string;
   filterTahun: string;
   jabatansUnderPusat: string[];
@@ -67,6 +68,7 @@ interface ReportModuleDef {
 }
 
 export const PusatPelaporanSection: React.FC<PusatPelaporanSectionProps> = ({
+  sectionNumber = '8.',
   selectedPusat,
   filterTahun,
   jabatansUnderPusat,
@@ -678,7 +680,7 @@ export const PusatPelaporanSection: React.FC<PusatPelaporanSectionProps> = ({
       >
         <div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-blue-900">
-            9. Modul Pelaporan Rasmi Pusat · Preview, Tapis Medan &amp; Muat Turun
+            {sectionNumber} Modul Pelaporan Rasmi Pusat · Preview, Tapis Medan &amp; Muat Turun
           </span>
           <h3 className="text-base font-bold text-slate-900 mt-0.5 flex items-center gap-2">
             <Download className="w-4 h-4 text-blue-900" />

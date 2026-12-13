@@ -77,6 +77,7 @@ import {
   getDoc,
   getDocs,
   query,
+  where,
   orderBy,
   limit,
   deleteField,
@@ -87,6 +88,8 @@ import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithPopup,
   signOut,
   updatePassword,
   EmailAuthProvider,
@@ -158,6 +161,7 @@ interface ProgramContextType {
   isSuperAdmin: boolean;
   adminUsers: AdminUser[];
   login: (id: string, pass: string) => Promise<{ success: boolean; message?: string }>;
+  loginWithGoogle: () => Promise<{ success: boolean; message?: string }>;
   logout: () => Promise<void>;
   createAdminUser: (user: Omit<AdminUser, 'createdAt'>) => Promise<{ success: boolean; message?: string }>;
   updateAdminUser: (id: string, updated: Partial<AdminUser>) => Promise<{ success: boolean; message?: string }>;
@@ -168,6 +172,7 @@ interface ProgramContextType {
   updateOwnContactInfo: (noHp: string, emel: string) => { success: boolean; message?: string };
   resetUserPassword: (targetUserId: string, newPassword?: string) => Promise<{ success: boolean; message?: string }>;
   syncAdminUsersToFirebaseAuth: () => Promise<{ success: boolean; syncedCount: number; skippedCount: number; message: string }>;
+  syncAdminEmailsFromPegawai: () => Promise<{ success: boolean; updatedCount: number; message: string }>;
   getPageAccessMode: (pageKey: string) => 'none' | AccessMode;
   getJabatanAccessMode: (jabatanName?: string) => 'none' | AccessMode;
   canEditPage: (pageKey: string) => boolean;
@@ -833,6 +838,11 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return PEGAWAI_LIST;
   });
 
+  const pegawaiListRef = useRef<Pegawai[]>(pegawaiList);
+  useEffect(() => {
+    pegawaiListRef.current = pegawaiList;
+  }, [pegawaiList]);
+
   const [sumberKewanganList, setSumberKewanganList] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_MASTER + '_sumber');
@@ -1296,40 +1306,22 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return;
       }
 
-      // Restore profile from admins collection using UID or Login ID derived from auth email
+      // Restore profile from admins collection using UID, internal email, or verified Google email
       try {
-        let resolvedId = authEmailToId(fbUser.email);
-        try {
-          const authUserSnap = await getDoc(doc(db, 'auth_users', fbUser.uid));
-          if (authUserSnap.exists() && authUserSnap.data()?.adminId) {
-            resolvedId = String(authUserSnap.data().adminId).trim().toUpperCase();
+        const resolved = await resolveAdminProfileForFirebaseUser(fbUser);
+        if (resolved?.profile) {
+          const profile = resolved.profile;
+          if (profile.isActive === false) {
+            await signOut(auth);
+            setCurrentUser(null);
+            setAuthReady(true);
+            return;
           }
-        } catch {}
-
-        if (resolvedId) {
-          const adminSnap = await getDoc(doc(db, 'admins', resolvedId));
-          if (adminSnap.exists()) {
-            const profile = adminSnap.data() as AdminUser;
-            if (profile.isActive === false) {
-              await signOut(auth);
-              setCurrentUser(null);
-              setAuthReady(true);
-              return;
-            }
-            setCurrentUser(profile);
-          } else if (resolvedId === 'AMAN') {
-            const amanDefault: AdminUser = {
-              id: 'AMAN',
-              authUid: fbUser.uid,
-              firebaseAuthSynced: true,
-              name: 'Super Admin AMAN',
-              role: 'SUPER_ADMIN',
-              levelId: 'SUPER_ADMIN',
-              isActive: true,
-              createdAt: '2026-01-01',
-            };
-            setCurrentUser(amanDefault);
+          if (resolved.isAutoProvisionedFromPegawai) {
+            await setDoc(doc(db, 'admins', profile.id), sanitizeData(profile)).catch(() => {});
           }
+          setCurrentUser(profile);
+          syncAuthUserRuleDoc(fbUser.uid, profile).catch(() => {});
         }
       } catch (err) {
         console.warn('Auth profile restore warning:', err);
@@ -1875,6 +1867,204 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
     );
   };
 
+  const BOOTSTRAP_SUPERADMIN_EMAILS = ['iab-1248@moe-dl.edu.my', 'amantaro2027a@gmail.com'];
+
+  const resolveAdminProfileForFirebaseUser = async (
+    fbUser: FirebaseUser
+  ): Promise<{ profile: AdminUser; isAutoProvisionedFromPegawai?: boolean } | null> => {
+    // 1. Check direct auth_users/{uid} mapping first
+    try {
+      const authUserSnap = await getDoc(doc(db, 'auth_users', fbUser.uid));
+      if (authUserSnap.exists() && authUserSnap.data()?.adminId) {
+        const mappedId = String(authUserSnap.data().adminId).trim().toUpperCase();
+        if (mappedId) {
+          const adminSnap = await getDoc(doc(db, 'admins', mappedId));
+          if (adminSnap.exists()) {
+            return { profile: adminSnap.data() as AdminUser };
+          }
+          if (mappedId === 'AMAN') {
+            return {
+              profile: {
+                id: 'AMAN',
+                authUid: fbUser.uid,
+                firebaseAuthSynced: true,
+                name: fbUser.displayName || 'Super Admin AMAN',
+                role: 'SUPER_ADMIN',
+                levelId: 'SUPER_ADMIN',
+                emel: fbUser.email?.toLowerCase() || undefined,
+                isActive: true,
+                createdAt: '2026-01-01',
+              },
+            };
+          }
+        }
+      }
+    } catch {}
+
+    const rawEmail = (fbUser.email || '').trim();
+    const emailLower = rawEmail.toLowerCase();
+
+    // 2. Internal Login-ID email (e.g. aman@iab.internal)
+    if (emailLower.endsWith('@iab.internal')) {
+      const resolvedId = authEmailToId(rawEmail);
+      if (resolvedId) {
+        const adminSnap = await getDoc(doc(db, 'admins', resolvedId));
+        if (adminSnap.exists()) {
+          return { profile: adminSnap.data() as AdminUser };
+        }
+        if (resolvedId === 'AMAN') {
+          return {
+            profile: {
+              id: 'AMAN',
+              authUid: fbUser.uid,
+              firebaseAuthSynced: true,
+              name: 'Super Admin AMAN',
+              role: 'SUPER_ADMIN',
+              levelId: 'SUPER_ADMIN',
+              isActive: true,
+              createdAt: '2026-01-01',
+            },
+          };
+        }
+      }
+      return null;
+    }
+
+    // 3. Verified Google / external email: match against admins.emel
+    if (rawEmail && fbUser.emailVerified) {
+      try {
+        const snapLower = await getDocs(
+          query(collection(db, 'admins'), where('emel', '==', emailLower), limit(1))
+        );
+        if (!snapLower.empty) {
+          return { profile: snapLower.docs[0].data() as AdminUser };
+        }
+        if (rawEmail !== emailLower) {
+          const snapRaw = await getDocs(
+            query(collection(db, 'admins'), where('emel', '==', rawEmail), limit(1))
+          );
+          if (!snapRaw.empty) {
+            return { profile: snapRaw.docs[0].data() as AdminUser };
+          }
+        }
+      } catch (err) {
+        console.warn('Google email admin query warning:', err);
+      }
+
+      // 4. Check Pegawai directory (Pengurusan Profil Pegawai) by email -> admins/{pegawai.id}
+      //    If no admin account exists yet for this registered Pegawai, auto-provision a default P/PB account!
+      let matchedPeg: Pegawai | null = null;
+      try {
+        const pegSnapLower = await getDocs(
+          query(collection(db, 'pegawai'), where('emel', '==', emailLower), limit(1))
+        );
+        if (!pegSnapLower.empty) {
+          const d = pegSnapLower.docs[0].data() as Pegawai;
+          matchedPeg = { ...d, id: String(d.id || pegSnapLower.docs[0].id).trim().toUpperCase() };
+        } else if (rawEmail !== emailLower) {
+          const pegSnapRaw = await getDocs(
+            query(collection(db, 'pegawai'), where('emel', '==', rawEmail), limit(1))
+          );
+          if (!pegSnapRaw.empty) {
+            const d = pegSnapRaw.docs[0].data() as Pegawai;
+            matchedPeg = { ...d, id: String(d.id || pegSnapRaw.docs[0].id).trim().toUpperCase() };
+          }
+        }
+      } catch {}
+
+      if (!matchedPeg) {
+        const memMatch = pegawaiListRef.current.find(
+          (p) => (p.emel || '').trim().toLowerCase() === emailLower
+        );
+        if (memMatch) {
+          matchedPeg = { ...memMatch, id: String(memMatch.id || '').trim().toUpperCase() };
+        }
+      }
+
+      if (matchedPeg && matchedPeg.id) {
+        const pegId = matchedPeg.id.trim().toUpperCase();
+        try {
+          const adminSnap = await getDoc(doc(db, 'admins', pegId));
+          if (adminSnap.exists()) {
+            return { profile: adminSnap.data() as AdminUser };
+          }
+        } catch {}
+
+        // Bootstrapped Super Admin email takes precedence over auto-P/PB if matching AMAN
+        if (BOOTSTRAP_SUPERADMIN_EMAILS.includes(emailLower)) {
+          try {
+            const amanSnap = await getDoc(doc(db, 'admins', 'AMAN'));
+            if (amanSnap.exists()) {
+              return { profile: amanSnap.data() as AdminUser };
+            }
+          } catch {}
+        }
+
+        // Auto-provision default P/PB account from Pengurusan Profil Pegawai
+        const rawPegJabatan = typeof matchedPeg.jabatan === 'string' ? matchedPeg.jabatan : '';
+        const cleanPegJabatanUpper = rawPegJabatan.trim().toUpperCase();
+        const hasSpecificJabatan =
+          Boolean(rawPegJabatan.trim()) &&
+          cleanPegJabatanUpper !== 'TIDAK BERKENAAN' &&
+          cleanPegJabatanUpper !== 'SEMUA JABATAN';
+        const rawPegPusat = typeof matchedPeg.pusat === 'string' ? matchedPeg.pusat.trim() : '';
+        const cleanPegPusat =
+          rawPegPusat && rawPegPusat.toUpperCase() !== 'TIDAK BERKENAAN' ? rawPegPusat : '';
+
+        const autoUser: AdminUser = {
+          id: pegId,
+          authUid: fbUser.uid,
+          firebaseAuthSynced: true,
+          name: (matchedPeg.nama || fbUser.displayName || pegId).trim(),
+          role: 'ADMIN',
+          levelId: 'P_PB',
+          pusat: cleanPegPusat,
+          jabatan: hasSpecificJabatan ? rawPegJabatan : '',
+          allowedJabatans: hasSpecificJabatan ? [rawPegJabatan] : [],
+          jabatanAccess: hasSpecificJabatan ? { [rawPegJabatan]: 'view' } : {},
+          allowedPages: ['PERINCIAN PROGRAM', 'PEGAWAI'],
+          pageAccess: {
+            'PERINCIAN PROGRAM': 'edit',
+            PEGAWAI: 'edit',
+          },
+          emel: emailLower,
+          ...(matchedPeg.noHp ? { noHp: matchedPeg.noHp } : {}),
+          ...(matchedPeg.photoUrl && matchedPeg.photoUrl.length <= 350000
+            ? { photoUrl: matchedPeg.photoUrl }
+            : {}),
+          isActive: true,
+          createdAt: new Date().toISOString().slice(0, 10),
+        };
+        return { profile: autoUser, isAutoProvisionedFromPegawai: true };
+      }
+
+      // 5. Bootstrapped Super Admin emails
+      if (BOOTSTRAP_SUPERADMIN_EMAILS.includes(emailLower)) {
+        try {
+          const amanSnap = await getDoc(doc(db, 'admins', 'AMAN'));
+          if (amanSnap.exists()) {
+            return { profile: amanSnap.data() as AdminUser };
+          }
+        } catch {}
+        return {
+          profile: {
+            id: 'AMAN',
+            authUid: fbUser.uid,
+            firebaseAuthSynced: true,
+            name: fbUser.displayName || 'Super Admin AMAN',
+            role: 'SUPER_ADMIN',
+            levelId: 'SUPER_ADMIN',
+            emel: emailLower,
+            isActive: true,
+            createdAt: '2026-01-01',
+          },
+        };
+      }
+    }
+
+    return null;
+  };
+
   // Auth functions (Firebase Auth with Login ID -> internal email mapping)
   const login = async (id: string, pass: string): Promise<{ success: boolean; message?: string }> => {
     const cleanId = id.trim().toUpperCase();
@@ -1990,9 +2180,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
 
     // Ensure auth_users/{uid} & admins/{id} metadata are synced
-    if (cleanId === 'AMAN' || updatedUser.role === 'SUPER_ADMIN' || updatedUser.levelId === 'SUPER_ADMIN') {
-      await syncAuthUserRuleDoc(fbUid, updatedUser).catch(() => {});
-    }
+    await syncAuthUserRuleDoc(fbUid, updatedUser).catch(() => {});
     setDoc(
       doc(db, 'admins', updatedUser.id),
       { authUid: fbUid, firebaseAuthSynced: true, lastLoginAt: timestamp, password: cleanPass },
@@ -2006,6 +2194,129 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       action_type: 'LOGIN',
       module_name: 'Authentication',
       activity_description: `User "${updatedUser.name}" (${updatedUser.id}) logged in via Firebase Auth`,
+      record_id: updatedUser.id,
+      status: 'SUCCESS',
+      userOverride: {
+        user_id: updatedUser.id,
+        user_name: updatedUser.name,
+        user_role: getAdminLevelLabel(updatedUser.levelId, updatedUser.role),
+      },
+    });
+
+    return { success: true };
+  };
+
+  const loginWithGoogle = async (): Promise<{ success: boolean; message?: string }> => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    let credUser: FirebaseUser;
+    try {
+      const cred = await signInWithPopup(auth, provider);
+      credUser = cred.user;
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return { success: false, message: 'Log masuk dengan Google telah dibatalkan.' };
+      }
+      if (code === 'auth/popup-blocked') {
+        return {
+          success: false,
+          message: 'Tetingkap pop-up disekat oleh pelayar. Sila benarkan pop-up dan cuba lagi.',
+        };
+      }
+      if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+        return {
+          success: false,
+          message:
+            'Kaedah log masuk Google belum diaktifkan dalam Firebase Console (Authentication → Sign-in method → Google).',
+        };
+      }
+      if (code === 'auth/unauthorized-domain') {
+        return {
+          success: false,
+          message:
+            'Domain portal ini belum dibenarkan dalam Firebase Console (Authentication → Settings → Authorized domains).',
+        };
+      }
+      return {
+        success: false,
+        message: `Log masuk dengan Google gagal: ${err?.message || 'Ralat tidak diketahui.'}`,
+      };
+    }
+
+    const googleEmail = (credUser.email || '').trim().toLowerCase();
+    const resolved = await resolveAdminProfileForFirebaseUser(credUser);
+
+    if (!resolved?.profile) {
+      await signOut(auth).catch(() => {});
+      return {
+        success: false,
+        message: `Emel Google "${credUser.email || '-'}" belum didaftarkan dalam Pengurusan Profil Pegawai atau Pengurusan ID Admin. Sila hubungi Super Admin untuk mendaftarkan emel rasmi anda.`,
+      };
+    }
+
+    const profile = resolved.profile;
+    if (profile.isActive === false) {
+      await signOut(auth).catch(() => {});
+      return {
+        success: false,
+        message: 'Akaun ini telah dinyahaktifkan oleh Super Admin. Sila hubungi pentadbir.',
+      };
+    }
+
+    const nextSession = generateSessionId();
+    setSessionId(nextSession);
+    const { timestamp } = getMalaysiaTimestampParts();
+    const safePhoto =
+      !profile.photoUrl && credUser.photoURL && credUser.photoURL.length <= 350000
+        ? credUser.photoURL
+        : profile.photoUrl;
+
+    const updatedUser: AdminUser = {
+      ...profile,
+      authUid: credUser.uid,
+      firebaseAuthSynced: true,
+      lastLoginAt: timestamp,
+      ...(profile.emel ? {} : googleEmail ? { emel: googleEmail } : {}),
+      ...(safePhoto ? { photoUrl: safePhoto } : {}),
+    };
+
+    if (resolved.isAutoProvisionedFromPegawai || updatedUser.id.toUpperCase() === 'AMAN') {
+      await setDoc(doc(db, 'admins', updatedUser.id), sanitizeData(updatedUser), { merge: true }).catch(() => {});
+      await syncAuthUserRuleDoc(credUser.uid, updatedUser).catch(() => {});
+    } else {
+      await setDoc(
+        doc(db, 'admins', updatedUser.id),
+        sanitizeData({
+          authUid: credUser.uid,
+          firebaseAuthSynced: true,
+          lastLoginAt: timestamp,
+          ...(updatedUser.emel ? { emel: updatedUser.emel } : {}),
+          ...(safePhoto && !profile.photoUrl ? { photoUrl: safePhoto } : {}),
+        }),
+        { merge: true }
+      ).catch(() => {});
+      await syncAuthUserRuleDoc(credUser.uid, updatedUser).catch(() => {});
+    }
+
+    setCurrentUser(updatedUser);
+    setAdminUsers((prev) => {
+      const exists = prev.some((u) => u.id.toUpperCase() === updatedUser.id.toUpperCase());
+      return exists
+        ? prev.map((u) => (u.id.toUpperCase() === updatedUser.id.toUpperCase() ? updatedUser : u))
+        : [...prev, updatedUser];
+    });
+
+    pageVisitRef.current = { tab: 'selamatDatang', enteredAtMs: Date.now() };
+    setActiveTabState('selamatDatang');
+
+    logActivity({
+      action_type: 'LOGIN',
+      module_name: 'Authentication',
+      activity_description: `${
+        resolved.isAutoProvisionedFromPegawai ? 'Auto-provisioned P/PB & logged in' : 'User'
+      } "${updatedUser.name}" (${updatedUser.id}) via Google (${googleEmail || credUser.uid})`,
       record_id: updatedUser.id,
       status: 'SUCCESS',
       userOverride: {
@@ -2787,6 +3098,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       name: userData.name.trim(),
       role: resolvedRole,
       levelId: resolvedLevelId,
+      ...(userData.emel ? { emel: userData.emel.trim().toLowerCase() } : {}),
       isActive: userData.isActive !== false,
       createdAt: new Date().toISOString().slice(0, 10),
     };
@@ -2885,7 +3197,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       jabatanAccess: modifiedUser.jabatanAccess,
       allowedPages: modifiedUser.allowedPages,
       pageAccess: modifiedUser.pageAccess,
-      emel: modifiedUser.emel,
+      emel: modifiedUser.emel ? modifiedUser.emel.trim().toLowerCase() : modifiedUser.emel,
       noHp: modifiedUser.noHp,
       photoUrl: modifiedUser.photoUrl,
       isActive: modifiedUser.isActive,
@@ -3350,6 +3662,81 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       syncedCount,
       skippedCount,
       message: `Penyegerakan selesai: ${syncedCount} akaun disegerakkan ke Firebase Auth (${skippedCount} sedia ada / dilangkau).`,
+    };
+  };
+
+  const syncAdminEmailsFromPegawai = async (): Promise<{
+    success: boolean;
+    updatedCount: number;
+    message: string;
+  }> => {
+    if (!currentUser || !isSuperAdmin) {
+      return {
+        success: false,
+        updatedCount: 0,
+        message: 'Hanya Super Admin dibenarkan menyelaraskan emel pengguna.',
+      };
+    }
+
+    const normalizePersonName = (val: string) =>
+      (val || '')
+        .trim()
+        .toUpperCase()
+        .replace(/^(DR\.?|PROF\.?|ENCIK|PUAN|CIK|HAJI|HAJAH|TUAN|HJ\.?|HJH\.?|DATUK|DATO'?)\s+/i, '')
+        .replace(/\s+/g, ' ');
+
+    const updatedUsers: AdminUser[] = [];
+    let updatedCount = 0;
+
+    for (const user of adminUsers) {
+      const existingEmail = (user.emel || '').trim().toLowerCase();
+      if (existingEmail) {
+        updatedUsers.push(user);
+        continue;
+      }
+
+      const userIdUpper = user.id.trim().toUpperCase();
+      const userNameUpper = (user.name || '').trim().toUpperCase();
+      const userNameNorm = normalizePersonName(user.name || '');
+
+      const matchedPeg =
+        pegawaiList.find((p) => p.id.trim().toUpperCase() === userIdUpper && (p.emel || '').trim()) ||
+        pegawaiList.find(
+          (p) => p.nama.trim().toUpperCase() === userNameUpper && (p.emel || '').trim()
+        ) ||
+        pegawaiList.find(
+          (p) => normalizePersonName(p.nama) === userNameNorm && (p.emel || '').trim()
+        );
+
+      const pegEmail = (matchedPeg?.emel || '').trim().toLowerCase();
+      if (pegEmail) {
+        const nextUser: AdminUser = { ...user, emel: pegEmail };
+        await setDoc(doc(db, 'admins', user.id), { emel: pegEmail }, { merge: true }).catch(() => {});
+        updatedUsers.push(nextUser);
+        updatedCount++;
+      } else {
+        updatedUsers.push(user);
+      }
+    }
+
+    if (updatedCount > 0) {
+      setAdminUsers(updatedUsers);
+      logActivity({
+        action_type: 'ADMIN_ACTION',
+        module_name: 'Portal Admin',
+        activity_description: `Synced ${updatedCount} admin account email(s) from Pengurusan Profil Pegawai`,
+        record_id: 'SYNC_ADMIN_EMAILS',
+        status: 'SUCCESS',
+      });
+    }
+
+    return {
+      success: true,
+      updatedCount,
+      message:
+        updatedCount > 0
+          ? `Berjaya menyelaraskan emel rasmi bagi ${updatedCount} akaun pengguna daripada Profil Pegawai.`
+          : 'Semua akaun pengguna yang mempunyai padanan di Profil Pegawai sudah pun mempunyai emel.',
     };
   };
 
@@ -4389,26 +4776,42 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return { success: true, message: `Kluster IAB "${namaKluster}" telah berjaya dipadam.` };
   };
   const addPegawai = (peg: Pegawai) => {
-    setPegawaiList((prev) => [...prev, peg]);
-    setDoc(doc(db, 'pegawai', peg.id), sanitizeData(peg)).catch((err) => {
-      handleFirestoreError(err, { operation: OperationType.CREATE, path: `pegawai/${peg.id}` });
+    const normalizedPeg: Pegawai = {
+      ...peg,
+      ...(peg.emel !== undefined ? { emel: peg.emel.trim().toLowerCase() } : {}),
+    };
+    setPegawaiList((prev) => [...prev, normalizedPeg]);
+    setDoc(doc(db, 'pegawai', normalizedPeg.id), sanitizeData(normalizedPeg)).catch((err) => {
+      handleFirestoreError(err, { operation: OperationType.CREATE, path: `pegawai/${normalizedPeg.id}` });
     });
     logActivity({
       action_type: 'CREATE',
       module_name: 'Portal Admin',
-      activity_description: `Added Pegawai "${peg.nama}" (${peg.id})`,
-      record_id: peg.id,
+      activity_description: `Added Pegawai "${normalizedPeg.nama}" (${normalizedPeg.id})`,
+      record_id: normalizedPeg.id,
       status: 'SUCCESS',
     });
   };
 
   const updatePegawai = (id: string, updated: Partial<Pegawai>) => {
+    const normalizedUpdate: Partial<Pegawai> = {
+      ...updated,
+      ...(updated.emel !== undefined ? { emel: updated.emel.trim().toLowerCase() } : {}),
+    };
     setPegawaiList((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, ...updated, label: `${p.id} (${updated.nama || p.nama})` } : p))
+      prev.map((p) =>
+        p.id === id
+          ? { ...p, ...normalizedUpdate, label: `${p.id} (${normalizedUpdate.nama || p.nama})` }
+          : p
+      )
     );
     const existing = pegawaiList.find((p) => p.id === id);
     if (existing) {
-      const merged = { ...existing, ...updated, label: `${existing.id} (${updated.nama || existing.nama})` };
+      const merged = {
+        ...existing,
+        ...normalizedUpdate,
+        label: `${existing.id} (${normalizedUpdate.nama || existing.nama})`,
+      };
       setDoc(doc(db, 'pegawai', id), sanitizeData(merged), { merge: true }).catch((err) => {
         handleFirestoreError(err, { operation: OperationType.UPDATE, path: `pegawai/${id}` });
       });
@@ -4416,7 +4819,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
     logActivity({
       action_type: 'UPDATE',
       module_name: 'Portal Admin',
-      activity_description: `Updated Pegawai "${updated.nama || existing?.nama || id}" (${id})`,
+      activity_description: `Updated Pegawai "${normalizedUpdate.nama || existing?.nama || id}" (${id})`,
       record_id: id,
       status: 'SUCCESS',
     });
@@ -6136,6 +6539,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         isSuperAdmin,
         adminUsers,
         login,
+        loginWithGoogle,
         logout,
         createAdminUser,
         updateAdminUser,
@@ -6146,6 +6550,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateOwnContactInfo,
         resetUserPassword,
         syncAdminUsersToFirebaseAuth,
+        syncAdminEmailsFromPegawai,
         getPageAccessMode,
         getJabatanAccessMode,
         canEditPage,

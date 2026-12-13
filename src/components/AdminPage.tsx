@@ -73,6 +73,7 @@ export const AdminPage: React.FC = () => {
     changeOwnPassword,
     resetUserPassword,
     syncAdminUsersToFirebaseAuth,
+    syncAdminEmailsFromPegawai,
     logActivity,
     getPageAccessMode,
     canEditPage,
@@ -194,6 +195,7 @@ export const AdminPage: React.FC = () => {
   const [newAdminLevelId, setNewAdminLevelId] = useState<AdminLevelId>('URUS_SETIA');
   const [newAdminId, setNewAdminId] = useState('');
   const [newAdminPassword, setNewAdminPassword] = useState('123');
+  const [newAdminEmel, setNewAdminEmel] = useState('');
   const [newAdminName, setNewAdminName] = useState('');
   const [newAdminPusat, setNewAdminPusat] = useState('');
   const [newAdminJabatan, setNewAdminJabatan] = useState('');
@@ -212,6 +214,7 @@ export const AdminPage: React.FC = () => {
   const [adminFilterJabatan, setAdminFilterJabatan] = useState('SEMUA');
   const [adminFilterPage, setAdminFilterPage] = useState('SEMUA');
   const [isSyncingDefaultPages, setIsSyncingDefaultPages] = useState(false);
+  const [isSyncingEmails, setIsSyncingEmails] = useState(false);
   const [isSavingEditAdmin, setIsSavingEditAdmin] = useState(false);
 
   // Derived arrays for convenient length & selection checks
@@ -233,6 +236,7 @@ export const AdminPage: React.FC = () => {
   const [editAdminLevelId, setEditAdminLevelId] = useState<AdminLevelId>('URUS_SETIA');
   const [editAdminName, setEditAdminName] = useState('');
   const [editAdminPassword, setEditAdminPassword] = useState('');
+  const [editAdminEmel, setEditAdminEmel] = useState('');
   const [editAdminPusat, setEditAdminPusat] = useState('');
   const [editAdminJabatan, setEditAdminJabatan] = useState('');
   const [editAdminJabatanAccess, setEditAdminJabatanAccess] = useState<Record<string, AccessMode>>({});
@@ -799,7 +803,13 @@ export const AdminPage: React.FC = () => {
       const isActive = user.isActive !== false;
 
       if (idQ && !user.id.toLowerCase().includes(idQ)) return false;
-      if (nameQ && !(user.name || '').toLowerCase().includes(nameQ)) return false;
+      if (
+        nameQ &&
+        !(user.name || '').toLowerCase().includes(nameQ) &&
+        !(user.emel || '').toLowerCase().includes(nameQ)
+      ) {
+        return false;
+      }
       if (adminFilterLevel !== 'SEMUA' && resolvedLvl !== adminFilterLevel) return false;
       if (adminFilterStatus === 'ACTIVE' && !isActive) return false;
       if (adminFilterStatus === 'INACTIVE' && isActive) return false;
@@ -1455,6 +1465,7 @@ export const AdminPage: React.FC = () => {
     const peg = pegawaiList.find((p) => p.id === pegId);
     if (peg) {
       setNewAdminName(peg.nama);
+      setNewAdminEmel((peg.emel || '').trim().toLowerCase());
       const effectivePusat = newAdminPusat || peg.pusat || '';
       const effectiveJabatan = newAdminJabatan || peg.jabatan || '';
       if (!newAdminPusat && peg.pusat) setNewAdminPusat(peg.pusat);
@@ -1503,6 +1514,7 @@ export const AdminPage: React.FC = () => {
       }
     } else {
       setNewAdminName('');
+      setNewAdminEmel('');
       setNewAdminId('');
       setNewAdminPassword('123');
       setNewAdminJabatanAccess({});
@@ -1577,12 +1589,14 @@ export const AdminPage: React.FC = () => {
 
     const createdId = newAdminId.trim().toUpperCase();
     const createdNama = newAdminName.trim();
+    const createdEmel = newAdminEmel.trim().toLowerCase();
     const createdLevelLabel = getAdminLevelLabel(newAdminLevelId);
 
     const res = await createAdminUser({
       id: createdId,
       password: effectivePass,
       name: createdNama,
+      ...(createdEmel ? { emel: createdEmel } : {}),
       role: newAdminLevelId === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN',
       levelId: newAdminLevelId,
       pusat: newAdminLevelId === 'SUPER_ADMIN' ? '' : (newAdminPusat || pusatList[0] || ''),
@@ -1610,6 +1624,7 @@ export const AdminPage: React.FC = () => {
       setNewAdminLevelId('URUS_SETIA');
       setNewAdminId('');
       setNewAdminPassword('123');
+      setNewAdminEmel('');
       setNewAdminName('');
       setNewAdminPusat('');
       setNewAdminJabatan('');
@@ -1633,6 +1648,10 @@ export const AdminPage: React.FC = () => {
       user.levelId || (user.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'KETUA_JABATAN');
     setEditAdminLevelId(resolvedLevel);
     setEditAdminName(user.name);
+    const matchedPegForEmail =
+      pegawaiList.find((p) => p.id.toUpperCase() === user.id.toUpperCase()) ||
+      pegawaiList.find((p) => p.nama.trim().toUpperCase() === (user.name || '').trim().toUpperCase());
+    setEditAdminEmel((user.emel || matchedPegForEmail?.emel || '').trim().toLowerCase());
     setEditAdminPassword(
       user.password ||
         (user.id.toUpperCase() === 'AMAN' && currentUser?.id.toUpperCase() === 'AMAN'
@@ -1871,10 +1890,16 @@ export const AdminPage: React.FC = () => {
       updatedChanges.push(`Kebenaran View/Papar Page: ${pageSummary}`);
     }
 
+    const trimmedEmel = editAdminEmel.trim().toLowerCase();
+    if (trimmedEmel !== (editingAdminUser.emel || '').trim().toLowerCase()) {
+      updatedChanges.push(`Emel Google/Rasmi: "${editingAdminUser.emel || '-'}" → "${trimmedEmel || '-'}"`);
+    }
+
     setIsSavingEditAdmin(true);
     try {
       const res = await updateAdminUser(editingAdminUser.id, {
         name: trimmedName,
+        emel: trimmedEmel,
         password: trimmedPassword,
         role: finalLevel === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN',
         levelId: finalLevel,
@@ -3383,8 +3408,8 @@ export const AdminPage: React.FC = () => {
                             </select>
                           </div>
 
-                          {/* 5. ID PENGGUNA * & 6. KATA LALUAN (DEFAULT: 123) * */}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                          {/* 5. ID PENGGUNA *, 6. KATA LALUAN *, & EMEL GOOGLE / RASMI */}
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                             <div>
                               <div className="flex items-center justify-between mb-1">
                                 <label className="block font-semibold text-slate-700 uppercase tracking-wider text-[11px]">
@@ -3416,6 +3441,19 @@ export const AdminPage: React.FC = () => {
                                 onChange={(e) => setNewAdminPassword(e.target.value)}
                                 placeholder="123"
                                 className="w-full py-2 px-3 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-slate-900 font-mono"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block font-semibold text-slate-700 uppercase tracking-wider text-[11px] mb-1">
+                                Emel Google / Rasmi
+                              </label>
+                              <input
+                                type="email"
+                                value={newAdminEmel}
+                                onChange={(e) => setNewAdminEmel(e.target.value)}
+                                placeholder="nama@iab.moe.gov.my"
+                                className="w-full py-2 px-3 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-slate-900 lowercase"
                               />
                             </div>
                           </div>
@@ -3729,6 +3767,28 @@ export const AdminPage: React.FC = () => {
                         </button>
                         <button
                           type="button"
+                          disabled={isSyncingEmails}
+                          onClick={async () => {
+                            setIsSyncingEmails(true);
+                            setUserActionMsg(null);
+                            try {
+                              const res = await syncAdminEmailsFromPegawai();
+                              setUserActionMsg({
+                                type: res.success ? 'success' : 'error',
+                                text: res.message,
+                              });
+                            } finally {
+                              setIsSyncingEmails(false);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 disabled:bg-slate-200 rounded-md transition-colors cursor-pointer"
+                          title="Salin emel rasmi daripada Pengurusan Profil Pegawai ke akaun pengguna sedia ada untuk Log Masuk dengan Google"
+                        >
+                          <Mail className={`w-3.5 h-3.5 ${isSyncingEmails ? 'animate-pulse' : ''}`} />
+                          <span>{isSyncingEmails ? 'Menyeleras...' : 'Selaras Emel Pegawai'}</span>
+                        </button>
+                        <button
+                          type="button"
                           disabled={isSyncingAuth}
                           onClick={async () => {
                             setIsSyncingAuth(true);
@@ -3901,7 +3961,13 @@ export const AdminPage: React.FC = () => {
                                   {user.id}
                                 </td>
                                 <td className="py-3 px-3 font-medium text-slate-900">
-                                  {user.name}
+                                  <div>{user.name}</div>
+                                  {user.emel && (
+                                    <div className="text-[10px] text-slate-500 font-normal flex items-center gap-1 mt-0.5">
+                                      <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                                      <span>{user.emel}</span>
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="py-3 px-3 whitespace-nowrap">
                                   <span
@@ -4180,6 +4246,19 @@ export const AdminPage: React.FC = () => {
                               </p>
                             )}
                           </div>
+                        </div>
+
+                        <div>
+                          <label className="block font-semibold text-slate-700 uppercase tracking-wider text-[11px] mb-1">
+                            Emel Google / Rasmi (Untuk Log Masuk Google)
+                          </label>
+                          <input
+                            type="email"
+                            value={editAdminEmel}
+                            onChange={(e) => setEditAdminEmel(e.target.value)}
+                            placeholder="nama@iab.moe.gov.my"
+                            className="w-full py-2 px-3 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-slate-900 lowercase"
+                          />
                         </div>
 
                         {editAdminLevelId !== 'SUPER_ADMIN' && editingAdminUser.id.toUpperCase() !== 'AMAN' && (
