@@ -190,7 +190,7 @@ export const PusatPage: React.FC = () => {
   const [chatTopik, setChatTopik] = useState<MessageTopik>('BAKI');
   const [chatText, setChatText] = useState<string>('');
 
-  // By default hide all sections except Section 1 (1. Nama Pusat)
+  // By default show Section 1 (1. Nama Pusat) and Section 2 (2. Ringkasan Statistik Pusat)
   const [expandedSections, setExpandedSections] = useState<{
     statistikPusat: boolean;
     dashboardPusat: boolean;
@@ -201,7 +201,7 @@ export const PusatPage: React.FC = () => {
     chat: boolean;
     pelaporan: boolean;
   }>({
-    statistikPusat: false,
+    statistikPusat: true,
     dashboardPusat: false,
     peruntukanPusat: false,
     s2: false,
@@ -911,7 +911,7 @@ export const PusatPage: React.FC = () => {
             {/* Kumpulan 1: Jabatan & Pegawai (Hijau) */}
             <div className="space-y-2">
               <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700 block">
-                Ringkasan Jabatan &amp; Pegawai Pusat (Klik kad untuk perincian)
+                Ringkasan Jabatan &amp; Pegawai Pusat
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 <button
@@ -1010,7 +1010,7 @@ export const PusatPage: React.FC = () => {
             {/* Kumpulan 2: Program Pusat (Biru) & Mengikut Jabatan (Merah) */}
             <div className="space-y-2">
               <span className="text-[10px] font-bold uppercase tracking-widest text-blue-700 block">
-                Ringkasan Program Pusat (Klik kad untuk senarai program)
+                Ringkasan Program Pusat
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                 <button

@@ -139,7 +139,7 @@ export const JabatanPage: React.FC = () => {
   const [chatTopik, setChatTopik] = useState<MessageTopik>('BAKI');
   const [chatText, setChatText] = useState<string>('');
 
-  // By default hide all sections except Section 1 (1. Nama Jabatan)
+  // By default show Section 1 (1. Nama Jabatan) and Section 2 (2. Ringkasan Statistik Jabatan)
   const [expandedSections, setExpandedSections] = useState<{
     statistikJabatan: boolean;
     dashboardJabatan: boolean;
@@ -147,7 +147,7 @@ export const JabatanPage: React.FC = () => {
     chat: boolean;
     s3: boolean;
   }>({
-    statistikJabatan: false,
+    statistikJabatan: true,
     dashboardJabatan: false,
     kewangan: false,
     chat: false,
@@ -630,10 +630,10 @@ export const JabatanPage: React.FC = () => {
 
         {expandedSections.statistikJabatan && (
           <div className="px-6 pb-6 pt-4 border-t border-slate-100 space-y-5">
-            {/* Kumpulan 1: Pegawai */}
+            {/* Kumpulan 1: Pegawai (Hijau) */}
             <div className="space-y-2">
               <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700 block">
-                Ringkasan Pegawai Jabatan (Klik kad untuk perincian)
+                Ringkasan Pegawai Jabatan
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <button
@@ -645,12 +645,12 @@ export const JabatanPage: React.FC = () => {
                       officers: jabatanAllOfficerDetails,
                     })
                   }
-                  className="text-left bg-emerald-50/60 border border-emerald-200 hover:border-emerald-400 hover:bg-emerald-50 rounded-xl p-3 transition-colors cursor-pointer"
+                  className="group text-left bg-emerald-100/80 border border-emerald-300 hover:bg-emerald-200 hover:border-emerald-800 hover:ring-1 hover:ring-emerald-800 rounded-xl p-3 transition-all cursor-pointer"
                 >
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                  <span className="text-[10px] font-bold uppercase text-emerald-900/80 group-hover:text-emerald-950 block">
                     Jumlah Pegawai Keseluruhan
                   </span>
-                  <span className="text-lg font-black text-emerald-700 tabular-nums mt-0.5 block">
+                  <span className="text-lg font-black text-emerald-700 group-hover:text-emerald-950 tabular-nums mt-0.5 block">
                     {jabatanOfficers.length}
                   </span>
                 </button>
@@ -663,12 +663,12 @@ export const JabatanPage: React.FC = () => {
                       officers: jabatanRoleOfficerDetails.pengurus,
                     })
                   }
-                  className="text-left bg-emerald-50/60 border border-emerald-200 hover:border-emerald-400 hover:bg-emerald-50 rounded-xl p-3 transition-colors cursor-pointer"
+                  className="group text-left bg-emerald-100/80 border border-emerald-300 hover:bg-emerald-200 hover:border-emerald-800 hover:ring-1 hover:ring-emerald-800 rounded-xl p-3 transition-all cursor-pointer"
                 >
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                  <span className="text-[10px] font-bold uppercase text-emerald-900/80 group-hover:text-emerald-950 block">
                     Bil. Pegawai (Pengurus)
                   </span>
-                  <span className="text-lg font-black text-emerald-700 tabular-nums mt-0.5 block">
+                  <span className="text-lg font-black text-emerald-700 group-hover:text-emerald-950 tabular-nums mt-0.5 block">
                     {jabatanRoleOfficerCounts.pengurus}
                   </span>
                 </button>
@@ -681,12 +681,12 @@ export const JabatanPage: React.FC = () => {
                       officers: jabatanRoleOfficerDetails.pengurusBersama,
                     })
                   }
-                  className="text-left bg-emerald-50/60 border border-emerald-200 hover:border-emerald-400 hover:bg-emerald-50 rounded-xl p-3 transition-colors cursor-pointer"
+                  className="group text-left bg-emerald-100/80 border border-emerald-300 hover:bg-emerald-200 hover:border-emerald-800 hover:ring-1 hover:ring-emerald-800 rounded-xl p-3 transition-all cursor-pointer"
                 >
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                  <span className="text-[10px] font-bold uppercase text-emerald-900/80 group-hover:text-emerald-950 block">
                     Bil. Pegawai (Pengurus Bersama)
                   </span>
-                  <span className="text-lg font-black text-emerald-700 tabular-nums mt-0.5 block">
+                  <span className="text-lg font-black text-emerald-700 group-hover:text-emerald-950 tabular-nums mt-0.5 block">
                     {jabatanRoleOfficerCounts.pengurusBersama}
                   </span>
                 </button>
@@ -699,22 +699,22 @@ export const JabatanPage: React.FC = () => {
                       officers: jabatanRoleOfficerDetails.urusSetia,
                     })
                   }
-                  className="text-left bg-emerald-50/60 border border-emerald-200 hover:border-emerald-400 hover:bg-emerald-50 rounded-xl p-3 transition-colors cursor-pointer"
+                  className="group text-left bg-emerald-100/80 border border-emerald-300 hover:bg-emerald-200 hover:border-emerald-800 hover:ring-1 hover:ring-emerald-800 rounded-xl p-3 transition-all cursor-pointer"
                 >
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                  <span className="text-[10px] font-bold uppercase text-emerald-900/80 group-hover:text-emerald-950 block">
                     Bil. Pegawai (Urus Setia)
                   </span>
-                  <span className="text-lg font-black text-emerald-700 tabular-nums mt-0.5 block">
+                  <span className="text-lg font-black text-emerald-700 group-hover:text-emerald-950 tabular-nums mt-0.5 block">
                     {jabatanRoleOfficerCounts.urusSetia}
                   </span>
                 </button>
               </div>
             </div>
 
-            {/* Kumpulan 2: Program */}
+            {/* Kumpulan 2: Program (Biru) */}
             <div className="space-y-2">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-slate-700 block">
-                Ringkasan Status Program Jabatan (Klik kad untuk senarai program)
+              <span className="text-[10px] font-bold uppercase tracking-widest text-blue-700 block">
+                Ringkasan Status Program Jabatan
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                 <button
@@ -726,12 +726,12 @@ export const JabatanPage: React.FC = () => {
                       items: jabatanPrograms,
                     })
                   }
-                  className="text-left bg-slate-50 border border-slate-200 hover:border-blue-400 hover:bg-blue-50/30 rounded-xl p-3 transition-colors cursor-pointer"
+                  className="group text-left bg-blue-100/80 border border-blue-300 hover:bg-blue-200 hover:border-blue-800 hover:ring-1 hover:ring-blue-800 rounded-xl p-3 transition-all cursor-pointer"
                 >
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                  <span className="text-[10px] font-bold uppercase text-blue-900/80 group-hover:text-blue-950 block">
                     Jumlah Program Jabatan
                   </span>
-                  <span className="text-lg font-black text-slate-900 tabular-nums mt-0.5 block">
+                  <span className="text-lg font-black text-blue-700 group-hover:text-blue-950 tabular-nums mt-0.5 block">
                     {jabatanStatusKpis.total}
                   </span>
                 </button>
@@ -744,12 +744,12 @@ export const JabatanPage: React.FC = () => {
                       items: jabatanPrograms.filter((p) => (p.statusProgram || '').trim().toUpperCase() === 'SELESAI'),
                     })
                   }
-                  className="text-left bg-slate-50 border border-slate-200 hover:border-blue-400 hover:bg-blue-50/30 rounded-xl p-3 transition-colors cursor-pointer"
+                  className="group text-left bg-blue-100/80 border border-blue-300 hover:bg-blue-200 hover:border-blue-800 hover:ring-1 hover:ring-blue-800 rounded-xl p-3 transition-all cursor-pointer"
                 >
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                  <span className="text-[10px] font-bold uppercase text-blue-900/80 group-hover:text-blue-950 block">
                     Program Selesai
                   </span>
-                  <span className="text-lg font-black text-slate-900 tabular-nums mt-0.5 block">
+                  <span className="text-lg font-black text-blue-700 group-hover:text-blue-950 tabular-nums mt-0.5 block">
                     {jabatanStatusKpis.selesai}
                   </span>
                 </button>
@@ -762,12 +762,12 @@ export const JabatanPage: React.FC = () => {
                       items: jabatanPrograms.filter((p) => (p.statusProgram || '').trim().toUpperCase() === 'TANGGUNG'),
                     })
                   }
-                  className="text-left bg-slate-50 border border-slate-200 hover:border-blue-400 hover:bg-blue-50/30 rounded-xl p-3 transition-colors cursor-pointer"
+                  className="group text-left bg-blue-100/80 border border-blue-300 hover:bg-blue-200 hover:border-blue-800 hover:ring-1 hover:ring-blue-800 rounded-xl p-3 transition-all cursor-pointer"
                 >
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                  <span className="text-[10px] font-bold uppercase text-blue-900/80 group-hover:text-blue-950 block">
                     Program Tanggung
                   </span>
-                  <span className="text-lg font-black text-slate-900 tabular-nums mt-0.5 block">
+                  <span className="text-lg font-black text-blue-700 group-hover:text-blue-950 tabular-nums mt-0.5 block">
                     {jabatanStatusKpis.tanggung}
                   </span>
                 </button>
@@ -780,12 +780,12 @@ export const JabatanPage: React.FC = () => {
                       items: jabatanPrograms.filter((p) => (p.statusProgram || '').trim().toUpperCase() === 'DALAM TINDAKAN'),
                     })
                   }
-                  className="text-left bg-slate-50 border border-slate-200 hover:border-blue-400 hover:bg-blue-50/30 rounded-xl p-3 transition-colors cursor-pointer"
+                  className="group text-left bg-blue-100/80 border border-blue-300 hover:bg-blue-200 hover:border-blue-800 hover:ring-1 hover:ring-blue-800 rounded-xl p-3 transition-all cursor-pointer"
                 >
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                  <span className="text-[10px] font-bold uppercase text-blue-900/80 group-hover:text-blue-950 block">
                     Program Dalam Tindakan
                   </span>
-                  <span className="text-lg font-black text-slate-900 tabular-nums mt-0.5 block">
+                  <span className="text-lg font-black text-blue-700 group-hover:text-blue-950 tabular-nums mt-0.5 block">
                     {jabatanStatusKpis.dalamTindakan}
                   </span>
                 </button>
@@ -801,12 +801,12 @@ export const JabatanPage: React.FC = () => {
                       }),
                     })
                   }
-                  className="text-left bg-slate-50 border border-slate-200 hover:border-blue-400 hover:bg-blue-50/30 rounded-xl p-3 transition-colors cursor-pointer"
+                  className="group text-left bg-blue-100/80 border border-blue-300 hover:bg-blue-200 hover:border-blue-800 hover:ring-1 hover:ring-blue-800 rounded-xl p-3 transition-all cursor-pointer"
                 >
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                  <span className="text-[10px] font-bold uppercase text-blue-900/80 group-hover:text-blue-950 block">
                     Program Belum Ambil Tindakan
                   </span>
-                  <span className="text-lg font-black text-slate-900 tabular-nums mt-0.5 block">
+                  <span className="text-lg font-black text-blue-700 group-hover:text-blue-950 tabular-nums mt-0.5 block">
                     {jabatanStatusKpis.belum}
                   </span>
                 </button>
@@ -819,69 +819,69 @@ export const JabatanPage: React.FC = () => {
                       items: jabatanPrograms.filter((p) => (p.statusProgram || '').trim().toUpperCase() === 'BATAL'),
                     })
                   }
-                  className="text-left bg-slate-50 border border-slate-200 hover:border-blue-400 hover:bg-blue-50/30 rounded-xl p-3 transition-colors cursor-pointer"
+                  className="group text-left bg-blue-100/80 border border-blue-300 hover:bg-blue-200 hover:border-blue-800 hover:ring-1 hover:ring-blue-800 rounded-xl p-3 transition-all cursor-pointer"
                 >
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                  <span className="text-[10px] font-bold uppercase text-blue-900/80 group-hover:text-blue-950 block">
                     Program Batal
                   </span>
-                  <span className="text-lg font-black text-slate-900 tabular-nums mt-0.5 block">
+                  <span className="text-lg font-black text-blue-700 group-hover:text-blue-950 tabular-nums mt-0.5 block">
                     {jabatanStatusKpis.batal}
                   </span>
                 </button>
               </div>
             </div>
 
-            {/* Kumpulan 3: Kewangan Jabatan */}
+            {/* Kumpulan 3: Kewangan Jabatan (Merah) */}
             <div className="space-y-2">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-amber-700 block">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-rose-700 block">
                 Ringkasan Kewangan Jabatan
               </span>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3">
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                <div className="group bg-rose-100/80 border border-rose-300 hover:bg-rose-200 hover:border-rose-800 hover:ring-1 hover:ring-rose-800 rounded-xl p-3 transition-all">
+                  <span className="text-[10px] font-bold uppercase text-rose-900/80 group-hover:text-rose-950 block">
                     Peruntukan Diluluskan
                   </span>
-                  <span className="text-sm font-black text-amber-800 font-mono tabular-nums mt-1 block whitespace-nowrap">
+                  <span className="text-sm font-black text-rose-700 group-hover:text-rose-950 font-mono tabular-nums mt-1 block whitespace-nowrap">
                     {formatRMWithPrefix(jabatanSummary.diluluskan.total)}
                   </span>
                 </div>
-                <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3">
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                <div className="group bg-rose-100/80 border border-rose-300 hover:bg-rose-200 hover:border-rose-800 hover:ring-1 hover:ring-rose-800 rounded-xl p-3 transition-all">
+                  <span className="text-[10px] font-bold uppercase text-rose-900/80 group-hover:text-rose-950 block">
                     Peruntukan Diagihkan
                   </span>
-                  <span className="text-sm font-black text-amber-800 font-mono tabular-nums mt-1 block whitespace-nowrap">
+                  <span className="text-sm font-black text-rose-700 group-hover:text-rose-950 font-mono tabular-nums mt-1 block whitespace-nowrap">
                     {formatRMWithPrefix(jabatanSummary.diagihkan.total)}
                   </span>
                 </div>
-                <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3">
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                <div className="group bg-rose-100/80 border border-rose-300 hover:bg-rose-200 hover:border-rose-800 hover:ring-1 hover:ring-rose-800 rounded-xl p-3 transition-all">
+                  <span className="text-[10px] font-bold uppercase text-rose-900/80 group-hover:text-rose-950 block">
                     Belanja Sebenar
                   </span>
-                  <span className="text-sm font-black text-amber-800 font-mono tabular-nums mt-1 block whitespace-nowrap">
+                  <span className="text-sm font-black text-rose-700 group-hover:text-rose-950 font-mono tabular-nums mt-1 block whitespace-nowrap">
                     {formatRMWithPrefix(jabatanSummary.belanjaSebenar.total)}
                   </span>
                 </div>
-                <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3">
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                <div className="group bg-rose-100/80 border border-rose-300 hover:bg-rose-200 hover:border-rose-800 hover:ring-1 hover:ring-rose-800 rounded-xl p-3 transition-all">
+                  <span className="text-[10px] font-bold uppercase text-rose-900/80 group-hover:text-rose-950 block">
                     Peruntukan Ditarik
                   </span>
-                  <span className="text-sm font-black text-amber-800 font-mono tabular-nums mt-1 block whitespace-nowrap">
+                  <span className="text-sm font-black text-rose-700 group-hover:text-rose-950 font-mono tabular-nums mt-1 block whitespace-nowrap">
                     {formatRMWithPrefix(jabatanSummary.ditarik.total)}
                   </span>
                 </div>
-                <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3">
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                <div className="group bg-rose-100/80 border border-rose-300 hover:bg-rose-200 hover:border-rose-800 hover:ring-1 hover:ring-rose-800 rounded-xl p-3 transition-all">
+                  <span className="text-[10px] font-bold uppercase text-rose-900/80 group-hover:text-rose-950 block">
                     Baki Terkini
                   </span>
-                  <span className="text-sm font-black text-amber-800 font-mono tabular-nums mt-1 block whitespace-nowrap">
+                  <span className="text-sm font-black text-rose-700 group-hover:text-rose-950 font-mono tabular-nums mt-1 block whitespace-nowrap">
                     {formatRMWithPrefix(jabatanSummary.jumlahBakiTerkini.total)}
                   </span>
                 </div>
-                <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3">
-                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                <div className="group bg-rose-100/80 border border-rose-300 hover:bg-rose-200 hover:border-rose-800 hover:ring-1 hover:ring-rose-800 rounded-xl p-3 transition-all">
+                  <span className="text-[10px] font-bold uppercase text-rose-900/80 group-hover:text-rose-950 block">
                     Penjimatan
                   </span>
-                  <span className="text-sm font-black text-amber-800 font-mono tabular-nums mt-1 block whitespace-nowrap">
+                  <span className="text-sm font-black text-rose-700 group-hover:text-rose-950 font-mono tabular-nums mt-1 block whitespace-nowrap">
                     {formatRMWithPrefix(jabatanSummary.bakiPenjimatan.total)}
                   </span>
                 </div>
