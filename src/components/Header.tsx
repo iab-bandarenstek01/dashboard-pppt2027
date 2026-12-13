@@ -233,9 +233,8 @@ export const Header: React.FC = () => {
     return false;
   });
 
-  const handleLogout = () => {
-    logout();
-    setActiveTab('admin');
+  const handleLogout = async () => {
+    await logout();
   };
 
   return (

@@ -31,7 +31,7 @@ import { NotificationModal } from './components/NotificationModal';
 import { getUserBannerInfo } from './utils/formatters';
 
 const DashboardContent: React.FC = () => {
-  const { activeTab, currentUser, isSuperAdmin, pegawaiList } = useProgramContext();
+  const { activeTab, currentUser, isSuperAdmin, pegawaiList, authReady } = useProgramContext();
 
   React.useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
@@ -43,6 +43,24 @@ const DashboardContent: React.FC = () => {
     () => getUserBannerInfo(currentUser, pegawaiList),
     [currentUser, pegawaiList]
   );
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <div className="w-10 h-10 rounded-full border-4 border-slate-200 border-t-blue-600 animate-spin" />
+          <div>
+            <p className="text-sm font-bold text-slate-800 tracking-wide">
+              Menyemak sesi pengesahan...
+            </p>
+            <p className="text-xs text-slate-500 mt-1">
+              Sila tunggu sebentar sementara portal menyambung sesi SSO anda.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (activeTab === 'welcome') {
     return (

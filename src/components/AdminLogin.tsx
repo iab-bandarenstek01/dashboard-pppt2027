@@ -16,9 +16,10 @@ const loadRememberedCredentials = (): RememberedCredentials => {
     if (!raw) return { remember: false, userId: '', password: '' };
     const parsed = JSON.parse(raw) as Partial<RememberedCredentials>;
     if (parsed && parsed.remember && typeof parsed.userId === 'string') {
+      const savedId = parsed.userId.trim();
       return {
         remember: true,
-        userId: parsed.userId.toUpperCase(),
+        userId: savedId.includes('@') ? savedId.toLowerCase() : savedId.toUpperCase(),
         password: typeof parsed.password === 'string' ? parsed.password : '',
       };
     }
@@ -50,9 +51,10 @@ export const AdminLogin: React.FC = () => {
     e.preventDefault();
     setErrorMessage('');
 
-    const normalizedId = userId.trim().toUpperCase();
+    const rawInput = userId.trim();
+    const normalizedId = rawInput.includes('@') ? rawInput.toLowerCase() : rawInput.toUpperCase();
     if (!normalizedId) {
-      setErrorMessage('Sila masukkan ID Pengguna.');
+      setErrorMessage('Sila masukkan Emel atau ID Pengguna.');
       return;
     }
     if (!password) {
@@ -111,7 +113,7 @@ export const AdminLogin: React.FC = () => {
             LOG MASUK AKAUN PENGGUNA
           </h2>
           <p className="text-xs sm:text-sm font-medium text-slate-600 text-center leading-relaxed">
-            Sila masukkan ID Pengguna dan Kata Laluan atau log masuk menggunakan akaun Google berdaftar mengikut tahap kebenaran anda.
+            Sila masukkan Emel / ID Pengguna dan Kata Laluan atau log masuk menggunakan akaun Google berdaftar mengikut tahap kebenaran anda.
           </p>
         </div>
 
@@ -127,7 +129,7 @@ export const AdminLogin: React.FC = () => {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-              ID Pengguna
+              Emel / ID Pengguna
             </label>
             <div className="relative">
               <User className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -135,11 +137,14 @@ export const AdminLogin: React.FC = () => {
                 type="text"
                 required
                 autoFocus
-                autoComplete="username"
+                autoComplete="email"
                 value={userId}
-                onChange={(e) => setUserId(e.target.value.toUpperCase())}
-                placeholder="CTH: AMAN"
-                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 text-slate-900 font-medium tracking-wide uppercase"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setUserId(val.includes('@') ? val : val.toUpperCase());
+                }}
+                placeholder="CTH: nama@iab.moe.gov.my atau AMAN"
+                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900 text-slate-900 font-medium tracking-wide"
               />
             </div>
           </div>

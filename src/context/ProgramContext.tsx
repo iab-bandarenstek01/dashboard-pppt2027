@@ -689,16 +689,8 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return INITIAL_ADMIN_USERS;
   });
 
-  // 3. Current logged-in user & Firebase Auth state
-  const [currentUser, setCurrentUser] = useState<AdminUser | null>(() => {
-    try {
-      const saved = sessionStorage.getItem(STORAGE_SESSION);
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch {}
-    return null;
-  });
+  // 3. Current logged-in user & Firebase Auth state (always resolved via onAuthStateChanged)
+  const [currentUser, setCurrentUser] = useState<AdminUser | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(() => auth.currentUser);
   const [authReady, setAuthReady] = useState<boolean>(false);
 
@@ -947,6 +939,10 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [programToEdit, setProgramToEdit] = useState<ProgramItem | null>(null);
   const [activeTab, setActiveTabState] = useState<'welcome' | 'selamatDatang' | 'bersepadu' | 'perincian' | 'analisisPegawai' | 'pengiraan' | 'pusat' | 'jabatan' | 'pegawai' | 'iabAll' | 'klusterProfesional' | 'klusterLatihan' | 'admin' | 'monitoring' | 'peruntukan' | 'perbelanjaan' | 'subwaran' | 'baki'>('welcome');
+  const activeTabRef = useRef(activeTab);
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
 
   const [notificationPopup, setNotificationPopup] = useState<NotificationPopupState>({
     isOpen: false,
@@ -1306,7 +1302,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return;
       }
 
-      // Restore profile from admins collection using UID, internal email, or verified Google email
+      // Restore profile from admins/pegawai or SSO user details
       try {
         const resolved = await resolveAdminProfileForFirebaseUser(fbUser);
         if (resolved?.profile) {
@@ -1322,6 +1318,10 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           }
           setCurrentUser(profile);
           syncAuthUserRuleDoc(fbUser.uid, profile).catch(() => {});
+          if (activeTabRef.current === 'welcome' || activeTabRef.current === 'admin') {
+            pageVisitRef.current = { tab: 'selamatDatang', enteredAtMs: Date.now() };
+            setActiveTabState('selamatDatang');
+          }
         }
       } catch (err) {
         console.warn('Auth profile restore warning:', err);
@@ -1930,29 +1930,28 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return null;
     }
 
-    // 3. Verified Google / external email: match against admins.emel
-    if (rawEmail && fbUser.emailVerified) {
-      try {
-        const snapLower = await getDocs(
-          query(collection(db, 'admins'), where('emel', '==', emailLower), limit(1))
-        );
-        if (!snapLower.empty) {
-          return { profile: snapLower.docs[0].data() as AdminUser };
-        }
-        if (rawEmail !== emailLower) {
-          const snapRaw = await getDocs(
-            query(collection(db, 'admins'), where('emel', '==', rawEmail), limit(1))
+    // 3. External / SSO email (Google Sign-In or Email/Password SSO)
+    if (rawEmail) {
+      if (fbUser.emailVerified) {
+        try {
+          const snapLower = await getDocs(
+            query(collection(db, 'admins'), where('emel', '==', emailLower), limit(1))
           );
-          if (!snapRaw.empty) {
-            return { profile: snapRaw.docs[0].data() as AdminUser };
+          if (!snapLower.empty) {
+            return { profile: snapLower.docs[0].data() as AdminUser };
           }
-        }
-      } catch (err) {
-        console.warn('Google email admin query warning:', err);
+          if (rawEmail !== emailLower) {
+            const snapRaw = await getDocs(
+              query(collection(db, 'admins'), where('emel', '==', rawEmail), limit(1))
+            );
+            if (!snapRaw.empty) {
+              return { profile: snapRaw.docs[0].data() as AdminUser };
+            }
+          }
+        } catch {}
       }
 
-      // 4. Check Pegawai directory (Pengurusan Profil Pegawai) by email -> admins/{pegawai.id}
-      //    If no admin account exists yet for this registered Pegawai, auto-provision a default P/PB account!
+      // 4. Check Pegawai directory (Pengurusan Profil Pegawai) by email -> admins/{pegawai.id} or default P/PB
       let matchedPeg: Pegawai | null = null;
       try {
         const pegSnapLower = await getDocs(
@@ -1990,8 +1989,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           }
         } catch {}
 
-        // Bootstrapped Super Admin email takes precedence over auto-P/PB if matching AMAN
-        if (BOOTSTRAP_SUPERADMIN_EMAILS.includes(emailLower)) {
+        if (fbUser.emailVerified && BOOTSTRAP_SUPERADMIN_EMAILS.includes(emailLower)) {
           try {
             const amanSnap = await getDoc(doc(db, 'admins', 'AMAN'));
             if (amanSnap.exists()) {
@@ -2000,7 +1998,6 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           } catch {}
         }
 
-        // Auto-provision default P/PB account from Pengurusan Profil Pegawai
         const rawPegJabatan = typeof matchedPeg.jabatan === 'string' ? matchedPeg.jabatan : '';
         const cleanPegJabatanUpper = rawPegJabatan.trim().toUpperCase();
         const hasSpecificJabatan =
@@ -2035,11 +2032,11 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           isActive: true,
           createdAt: new Date().toISOString().slice(0, 10),
         };
-        return { profile: autoUser, isAutoProvisionedFromPegawai: true };
+        return { profile: autoUser, isAutoProvisionedFromPegawai: Boolean(fbUser.emailVerified) };
       }
 
       // 5. Bootstrapped Super Admin emails
-      if (BOOTSTRAP_SUPERADMIN_EMAILS.includes(emailLower)) {
+      if (fbUser.emailVerified && BOOTSTRAP_SUPERADMIN_EMAILS.includes(emailLower)) {
         try {
           const amanSnap = await getDoc(doc(db, 'admins', 'AMAN'));
           if (amanSnap.exists()) {
@@ -2062,20 +2059,125 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     }
 
-    return null;
+    // 6. Seamless SSO Fallback: any valid authenticated Firebase SSO user is allowed access immediately
+    const fallbackId =
+      (emailLower ? emailLower.split('@')[0] : fbUser.uid.slice(0, 12))
+        .replace(/[^a-z0-9._-]/gi, '')
+        .toUpperCase()
+        .slice(0, 20) || 'SSOUSER';
+
+    return {
+      profile: {
+        id: fallbackId,
+        authUid: fbUser.uid,
+        firebaseAuthSynced: true,
+        name: (fbUser.displayName || emailLower || fallbackId).trim(),
+        role: 'ADMIN',
+        levelId: 'P_PB',
+        ...(emailLower ? { emel: emailLower } : {}),
+        ...(fbUser.photoURL && fbUser.photoURL.length <= 350000 ? { photoUrl: fbUser.photoURL } : {}),
+        allowedPages: ['PERINCIAN PROGRAM', 'PEGAWAI'],
+        pageAccess: {
+          'PERINCIAN PROGRAM': 'edit',
+          PEGAWAI: 'edit',
+        },
+        isActive: true,
+        createdAt: new Date().toISOString().slice(0, 10),
+      },
+    };
   };
 
-  // Auth functions (Firebase Auth with Login ID -> internal email mapping)
+  // Auth functions (supports both SSO Email/Password and legacy Login ID -> internal email mapping)
   const login = async (id: string, pass: string): Promise<{ success: boolean; message?: string }> => {
-    const cleanId = id.trim().toUpperCase();
+    const rawInput = id.trim();
+    const isDirectEmail = rawInput.includes('@');
+    const cleanId = rawInput.toUpperCase();
     const cleanPass = pass.trim();
+
+    if (isDirectEmail) {
+      let credUser: FirebaseUser;
+      try {
+        const cred = await signInWithEmailAndPassword(auth, rawInput.toLowerCase(), pass);
+        credUser = cred.user;
+      } catch (err: any) {
+        const code = err?.code || '';
+        if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+          return {
+            success: false,
+            message:
+              'Kaedah log masuk Email/Password belum diaktifkan dalam Firebase Console. Sila aktifkan di Authentication → Sign-in method.',
+          };
+        }
+        return {
+          success: false,
+          message:
+            code === 'auth/too-many-requests'
+              ? 'Terlalu banyak percubaan gagal. Sila tunggu sebentar dan cuba lagi.'
+              : 'Emel atau Kata Laluan tidak sah. Sila cuba lagi.',
+        };
+      }
+
+      const resolved = await resolveAdminProfileForFirebaseUser(credUser);
+      const profile = resolved?.profile;
+      if (!profile) {
+        await signOut(auth).catch(() => {});
+        return { success: false, message: 'Profil pengguna tidak dapat dimuatkan.' };
+      }
+      if (profile.isActive === false) {
+        await signOut(auth).catch(() => {});
+        return {
+          success: false,
+          message: 'Akaun ini telah dinyahaktifkan oleh Super Admin. Sila hubungi pentadbir.',
+        };
+      }
+
+      const nextSession = generateSessionId();
+      setSessionId(nextSession);
+      const { timestamp } = getMalaysiaTimestampParts();
+      const updatedUser: AdminUser = {
+        ...profile,
+        authUid: credUser.uid,
+        firebaseAuthSynced: true,
+        lastLoginAt: timestamp,
+      };
+
+      setCurrentUser(updatedUser);
+      setAdminUsers((prev) => {
+        const exists = prev.some((u) => u.id.toUpperCase() === updatedUser.id.toUpperCase());
+        return exists
+          ? prev.map((u) => (u.id.toUpperCase() === updatedUser.id.toUpperCase() ? updatedUser : u))
+          : [...prev, updatedUser];
+      });
+
+      syncAuthUserRuleDoc(credUser.uid, updatedUser).catch(() => {});
+      pageVisitRef.current = { tab: 'selamatDatang', enteredAtMs: Date.now() };
+      setActiveTabState('selamatDatang');
+
+      logActivity({
+        action_type: 'LOGIN',
+        module_name: 'Authentication',
+        activity_description: `User "${updatedUser.name}" (${updatedUser.id}) logged in via Email/Password SSO`,
+        record_id: updatedUser.id,
+        status: 'SUCCESS',
+        userOverride: {
+          user_id: updatedUser.id,
+          user_name: updatedUser.name,
+          user_role: getAdminLevelLabel(updatedUser.levelId, updatedUser.role),
+        },
+      });
+
+      return { success: true };
+    }
+
     const authEmail = idToAuthEmail(cleanId);
     const fbPass = toFirebaseAuthPassword(cleanPass);
 
     let fbUid = '';
+    let signedInUser: FirebaseUser | null = null;
     try {
       const cred = await signInWithEmailAndPassword(auth, authEmail, fbPass);
       fbUid = cred.user.uid;
+      signedInUser = cred.user;
     } catch (err: any) {
       const code = err?.code || '';
       if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
@@ -2095,6 +2197,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         try {
           const bootCred = await createUserWithEmailAndPassword(auth, authEmail, fbPass);
           fbUid = bootCred.user.uid;
+          signedInUser = bootCred.user;
         } catch (bootErr: any) {
           if (bootErr?.code === 'auth/operation-not-allowed') {
             return {
@@ -2119,7 +2222,6 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     }
 
-    // Now authenticated with Firebase Auth — fetch profile from admins/{cleanId}
     let profile: AdminUser | null = null;
     try {
       const adminSnap = await getDoc(doc(db, 'admins', cleanId));
@@ -2142,6 +2244,11 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         createdAt: '2026-01-01',
       };
       await setDoc(doc(db, 'admins', 'AMAN'), sanitizeData(profile), { merge: true }).catch(() => {});
+    }
+
+    if (!profile && signedInUser) {
+      const resolved = await resolveAdminProfileForFirebaseUser(signedInUser);
+      profile = resolved?.profile || null;
     }
 
     if (!profile) {
@@ -2179,7 +2286,6 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         : [...prev, updatedUser];
     });
 
-    // Ensure auth_users/{uid} & admins/{id} metadata are synced
     await syncAuthUserRuleDoc(fbUid, updatedUser).catch(() => {});
     setDoc(
       doc(db, 'admins', updatedUser.id),
@@ -2252,7 +2358,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       await signOut(auth).catch(() => {});
       return {
         success: false,
-        message: `Emel Google "${credUser.email || '-'}" belum didaftarkan dalam Pengurusan Profil Pegawai atau Pengurusan ID Admin. Sila hubungi Super Admin untuk mendaftarkan emel rasmi anda.`,
+        message: 'Profil pengguna Google tidak dapat dimuatkan.',
       };
     }
 

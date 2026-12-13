@@ -1,21 +1,32 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
+import existingDbConfig from '../firebase-applet-config.json';
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
+// Central SSO Firebase Authentication configuration
+const ssoFirebaseConfig = {
+  apiKey: 'AIzaSyCoU84RAje7QkZbcc3hhfQ1_PWbMWx9Zh8',
+  authDomain: 'gen-lang-client-0981298587.firebaseapp.com',
+  projectId: 'gen-lang-client-0981298587',
+  storageBucket: 'gen-lang-client-0981298587.firebasestorage.app',
+  messagingSenderId: '925608566552',
+  appId: '1:925608566552:web:a6ad8bfd4d52bb2eae886d',
+};
+
+// Primary Firebase App for shared Single Sign-On (SSO) Authentication
+const app = initializeApp(ssoFirebaseConfig);
 export const auth = getAuth(app);
 
-// Secondary Firebase App instance used by Super Admin to provision user accounts
-// without signing the Super Admin out of the primary session.
-const secondaryApp = initializeApp(firebaseConfig, 'secondaryAuthApp');
-export const secondaryAuth = getAuth(secondaryApp);
+// Secondary Auth App instance used by Super Admin to provision user accounts
+// without signing the Super Admin out of the primary SSO session.
+const secondaryAuthApp = initializeApp(ssoFirebaseConfig, 'secondaryAuthApp');
+export const secondaryAuth = getAuth(secondaryAuthApp);
 
-// Initialize Firestore with specific databaseId if provided
-export const db = firebaseConfig.firestoreDatabaseId
-  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
-  : getFirestore(app);
+// Named secondary Firebase App for existing Firestore database
+const dbApp = initializeApp(existingDbConfig, 'secondary');
+export const db = existingDbConfig.firestoreDatabaseId
+  ? getFirestore(dbApp, existingDbConfig.firestoreDatabaseId)
+  : getFirestore(dbApp);
 
 /**
  * Maps an existing staff Login ID (e.g. "AMAN", "IAB001") to an internal

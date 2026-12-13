@@ -145,9 +145,10 @@ export const getUserBannerInfo = (
     levelId?: AdminLevelId | string;
     pusat?: string;
     jabatan?: string;
+    emel?: string;
     allowedJabatans?: string[];
   } | null,
-  pegawaiList?: Array<{ id: string; nama: string; jawatan?: string; pusat?: string; jabatan?: string }>
+  pegawaiList?: Array<{ id: string; nama: string; jawatan?: string; pusat?: string; jabatan?: string; emel?: string }>
 ): UserBannerInfo => {
   const instansi = 'Institut Aminuddin Baki · Kementerian Pendidikan';
 
@@ -167,6 +168,7 @@ export const getUserBannerInfo = (
 
   const matched = (pegawaiList || []).find(
     (p) =>
+      (currentUser.emel && p.emel && p.emel.trim().toLowerCase() === currentUser.emel.trim().toLowerCase()) ||
       (currentUser.name && p.nama.trim().toUpperCase() === currentUser.name.trim().toUpperCase()) ||
       (currentUser.id && p.id.trim().toUpperCase() === currentUser.id.trim().toUpperCase())
   );
