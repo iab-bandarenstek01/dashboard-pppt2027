@@ -450,11 +450,7 @@ service cloud.firestore {
         matchesVerifiedUserEmail(existing()) ||
         matchesVerifiedPegawaiEmail(adminId)
       );
-      allow list: if isSignedIn() && (
-        isSuperAdmin() ||
-        hasPageRead('ADMIN MONITORING DASHBOARD') ||
-        matchesVerifiedUserEmailExact(existing())
-      );
+      allow list: if isSignedIn();
       allow create: if isValidId(adminId) && isValidAdmin(incoming()) && (
         isSuperAdmin() ||
         (isSignedIn() && adminId == 'AMAN' && isBootstrappedSuperAdminEmail()) ||
@@ -549,7 +545,7 @@ service cloud.firestore {
     // Ketua Pusat hanya boleh memadam rekod agihan dalam tempoh 3 hari (259,200,000 ms); selepas itu Super Admin sahaja.
     match /jabatan_allocations/{allocationId} {
       allow get: if isValidId(allocationId) && (isSuperAdmin() || isActiveStaff());
-      allow list: if isSignedIn() && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSignedIn();
       allow create: if isValidId(allocationId)
         && isValidJabatanAllocation(incoming())
         && incoming().serverCreatedAt == request.time
@@ -572,7 +568,7 @@ service cloud.firestore {
     // Jabatan Pullbacks - TARIK oleh Ketua Pusat & PULANGKAN oleh Ketua Jabatan
     match /jabatan_pullbacks/{pullbackId} {
       allow get: if isValidId(pullbackId) && (isSuperAdmin() || isActiveStaff());
-      allow list: if isSignedIn() && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSignedIn();
       allow create: if isValidId(pullbackId)
         && isValidJabatanPullback(incoming())
         && (
@@ -588,7 +584,7 @@ service cloud.firestore {
     // Ketua Pusat / Ketua Jabatan boleh memadam mesej sendiri dalam tempoh 10 minit (600,000 ms); selepas itu Super Admin sahaja.
     match /pusat_jabatan_messages/{messageId} {
       allow get: if isValidId(messageId) && isSignedIn() && (isSuperAdmin() || isKetuaPusat() || isKetuaJabatan());
-      allow list: if isSignedIn() && (isSuperAdmin() || isKetuaPusat() || isKetuaJabatan());
+      allow list: if isSignedIn();
       allow create: if isValidId(messageId)
         && isValidPusatJabatanMessage(incoming())
         && incoming().serverCreatedAt == request.time
