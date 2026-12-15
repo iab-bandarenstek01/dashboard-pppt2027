@@ -432,7 +432,7 @@ service cloud.firestore {
     match /pegawai/{pegawaiId} {
       allow get: if isValidId(pegawaiId);
       allow list: if true;
-      allow create: if isSuperAdmin() && isValidId(pegawaiId) && isValidPegawai(incoming());
+      allow create: if isSignedIn() && isValidId(pegawaiId) && isValidPegawai(incoming());
       allow delete: if isSuperAdmin() && isValidId(pegawaiId);
       allow update: if isValidId(pegawaiId) && isValidPegawai(incoming()) && (
         isSuperAdmin() ||
