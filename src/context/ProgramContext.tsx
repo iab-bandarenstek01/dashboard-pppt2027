@@ -2059,32 +2059,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     }
 
-    // 6. Seamless SSO Fallback: any valid authenticated Firebase SSO user is allowed access immediately
-    const fallbackId =
-      (emailLower ? emailLower.split('@')[0] : fbUser.uid.slice(0, 12))
-        .replace(/[^a-z0-9._-]/gi, '')
-        .toUpperCase()
-        .slice(0, 20) || 'SSOUSER';
-
-    return {
-      profile: {
-        id: fallbackId,
-        authUid: fbUser.uid,
-        firebaseAuthSynced: true,
-        name: (fbUser.displayName || emailLower || fallbackId).trim(),
-        role: 'ADMIN',
-        levelId: 'P_PB',
-        ...(emailLower ? { emel: emailLower } : {}),
-        ...(fbUser.photoURL && fbUser.photoURL.length <= 350000 ? { photoUrl: fbUser.photoURL } : {}),
-        allowedPages: ['PERINCIAN PROGRAM', 'PEGAWAI'],
-        pageAccess: {
-          'PERINCIAN PROGRAM': 'edit',
-          PEGAWAI: 'edit',
-        },
-        isActive: true,
-        createdAt: new Date().toISOString().slice(0, 10),
-      },
-    };
+    return null;
   };
 
   // Auth functions (supports both SSO Email/Password and legacy Login ID -> internal email mapping)
@@ -2358,7 +2333,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       await signOut(auth).catch(() => {});
       return {
         success: false,
-        message: 'Profil pengguna Google tidak dapat dimuatkan.',
+        message: `Emel Google "${credUser.email || '-'}" tidak berdaftar dalam rekod Pengurusan Profil Pegawai sistem. Sila hubungi Super Admin atau En. Wan Roshuaman untuk bantuan pendaftaran emel rasmi anda.`,
       };
     }
 
