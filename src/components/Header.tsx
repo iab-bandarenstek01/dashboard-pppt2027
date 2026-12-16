@@ -23,6 +23,8 @@ import {
   KeyRound,
   Activity,
   ClipboardList,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import jataNegaraLogo from '../assets/jata_negara.png';
 
@@ -39,6 +41,7 @@ export const Header: React.FC = () => {
   } = useProgramContext();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [showBanner, setShowBanner] = useState(true);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Close dropdown on outside click or ESC key
@@ -243,64 +246,95 @@ export const Header: React.FC = () => {
         {/* ============================================================== */}
         {/* BARIS 1: JATA NEGARA & PORTAL MAKLUMAT PROGRAM IAB            */}
         {/* ============================================================== */}
-        <div className="py-3 border-b border-slate-100 relative">
-          {/* Status Awan (Unobtrusive di penjuru kanan) */}
-          <div className="absolute right-0 top-3 hidden md:flex items-center gap-1.5">
-            <div
-              title={
-                firebaseStatus === 'connected'
-                  ? 'Pangkalan data awan Firebase Firestore disambung & diselaraskan'
-                  : firebaseStatus === 'connecting'
-                  ? 'Menyambung ke pangkalan data awan Firebase...'
-                  : 'Pangkalan data mod simpanan tempatan aktif'
-              }
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 border border-slate-200 text-slate-700 select-none"
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
+        {showBanner && (
+          <div className="py-3 border-b border-slate-100 relative">
+            {/* Status Awan & Toggle Sembunyi Banner (di penjuru kanan) */}
+            <div className="absolute right-0 top-3 flex items-center gap-2">
+              <div
+                title={
                   firebaseStatus === 'connected'
-                    ? 'bg-emerald-500 shadow-xs ring-2 ring-emerald-200'
+                    ? 'Pangkalan data awan Firebase Firestore disambung & diselaraskan'
                     : firebaseStatus === 'connecting'
-                    ? 'bg-amber-400 animate-pulse'
-                    : 'bg-slate-400'
-                }`}
-              />
-              <span>
-                {firebaseStatus === 'connected'
-                  ? 'Cloud: Aktif'
-                  : firebaseStatus === 'connecting'
-                  ? 'Menyambung...'
-                  : 'Tempatan'}
-              </span>
-            </div>
-          </div>
+                    ? 'Menyambung ke pangkalan data awan Firebase...'
+                    : 'Pangkalan data mod simpanan tempatan aktif'
+                }
+                className="hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 border border-slate-200 text-slate-700 select-none"
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    firebaseStatus === 'connected'
+                      ? 'bg-emerald-500 shadow-xs ring-2 ring-emerald-200'
+                      : firebaseStatus === 'connecting'
+                      ? 'bg-amber-400 animate-pulse'
+                      : 'bg-slate-400'
+                  }`}
+                />
+                <span>
+                  {firebaseStatus === 'connected'
+                    ? 'Cloud: Aktif'
+                    : firebaseStatus === 'connecting'
+                    ? 'Menyambung...'
+                    : 'Tempatan'}
+                </span>
+              </div>
 
-          {/* Centered Jata Negara + KEMENTERIAN PENDIDIKAN / INSTITUT AMINUDDIN BAKI + PORTAL MAKLUMAT PROGRAM IAB */}
-          <div className="flex flex-col items-center justify-center text-center">
-            <img
-              src={jataNegaraLogo}
-              alt="Jata Negara Malaysia"
-              className="h-14 sm:h-16 w-auto object-contain mx-auto"
-            />
-            <div className="mt-1 leading-snug">
-              <span className="block text-[11px] sm:text-xs font-bold tracking-wider text-slate-800 uppercase">
-                KEMENTERIAN PENDIDIKAN
-              </span>
-              <span className="block text-[11px] sm:text-xs font-bold tracking-wider text-slate-800 uppercase">
-                INSTITUT AMINUDDIN BAKI
-              </span>
+              <button
+                type="button"
+                onClick={() => setShowBanner(false)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer"
+                title="Sembunyikan Banner Atas"
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Sembunyi</span>
+              </button>
             </div>
-            <h1 className="text-base sm:text-lg md:text-xl font-black tracking-wider text-slate-900 uppercase mt-1.5">
-              PORTAL MAKLUMAT PROGRAM IAB
-            </h1>
+
+            {/* Centered Jata Negara + KEMENTERIAN PENDIDIKAN / INSTITUT AMINUDDIN BAKI + PORTAL MAKLUMAT PROGRAM IAB */}
+            <div className="flex flex-col items-center justify-center text-center">
+              <img
+                src={jataNegaraLogo}
+                alt="Jata Negara Malaysia"
+                className="h-14 sm:h-16 w-auto object-contain mx-auto"
+              />
+              <div className="mt-1 leading-snug">
+                <span className="block text-[11px] sm:text-xs font-bold tracking-wider text-slate-800 uppercase">
+                  KEMENTERIAN PENDIDIKAN
+                </span>
+                <span className="block text-[11px] sm:text-xs font-bold tracking-wider text-slate-800 uppercase">
+                  INSTITUT AMINUDDIN BAKI
+                </span>
+              </div>
+              <h1 className="text-base sm:text-lg md:text-xl font-black tracking-wider text-slate-900 uppercase mt-1.5">
+                PORTAL MAKLUMAT PROGRAM IAB
+              </h1>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* ============================================================== */}
         {/* BARIS 2: Utama | Dashboard | Log Keluar                       */}
         {/* ============================================================== */}
-        <div className="flex items-center justify-center py-2 relative">
-          <nav className="flex items-center gap-2 sm:gap-4 text-xs sm:text-sm font-bold">
+        <div className="flex items-center justify-between py-2 relative">
+          {/* Penjuru Kiri / Butang Papar Banner bila banner disembunyikan */}
+          <div className="flex items-center gap-2">
+            {!showBanner ? (
+              <button
+                type="button"
+                onClick={() => setShowBanner(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors cursor-pointer shadow-xs"
+                title="Papar Semula Banner Atas"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Papar Banner</span>
+              </button>
+            ) : (
+              <div className="hidden md:block text-[11px] text-slate-400 font-medium">
+                IAB Portal
+              </div>
+            )}
+          </div>
+
+          <nav className="flex items-center gap-2 sm:gap-4 text-xs sm:text-sm font-bold mx-auto">
             {/* 1. Utama */}
             <button
               type="button"
@@ -343,7 +377,7 @@ export const Header: React.FC = () => {
                 />
               </button>
 
-              {/* Dropdown Menu List: 8 Pages as Requested */}
+              {/* Dropdown Menu List */}
               {isMenuOpen && (
                 <div className="absolute left-1/2 -translate-x-1/2 mt-2 w-[calc(100vw-32px)] max-w-sm sm:w-80 bg-white border border-slate-200 rounded-2xl shadow-2xl z-50 py-2 max-h-[75vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-150">
                   <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase tracking-wider">
@@ -415,7 +449,7 @@ export const Header: React.FC = () => {
             {/* Pemisah '|' */}
             <span className="text-slate-300 font-light select-none text-sm">|</span>
 
-            {/* 3. Admin (Bila belum log in) / Log Keluar (Bila admin log in) */}
+            {/* 3. Admin / Log Keluar */}
             {currentUser ? (
               <button
                 type="button"
@@ -449,6 +483,9 @@ export const Header: React.FC = () => {
               </button>
             )}
           </nav>
+
+          {/* Penjuru Kanan Kosong untuk keseimbangan flex */}
+          <div className="w-20 md:w-24 hidden sm:block"></div>
         </div>
       </div>
     </header>
