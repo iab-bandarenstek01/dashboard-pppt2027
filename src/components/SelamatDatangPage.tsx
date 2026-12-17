@@ -814,16 +814,18 @@ export const SelamatDatangPage: React.FC = () => {
             </div>
           </div>
 
-          {/* 5. Bottom Action Row: Tukar Password & Teruskan ke Dashboard */}
+          {/* 5. Bottom Action Row: Tukar Password (Super Admin sahaja) & Teruskan ke Dashboard */}
           <div className="mt-8 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={openPasswordModal}
-              className="inline-flex items-center justify-center gap-2 px-6 py-2.5 text-xs sm:text-sm font-bold text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <KeyRound className="w-4 h-4 text-slate-700" />
-              <span>Tukar Password</span>
-            </button>
+            {isSuperAdmin && (
+              <button
+                type="button"
+                onClick={openPasswordModal}
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 text-xs sm:text-sm font-bold text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <KeyRound className="w-4 h-4 text-slate-700" />
+                <span>Tukar Password</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -858,7 +860,7 @@ export const SelamatDatangPage: React.FC = () => {
       </div>
 
       {/* Modal: Tukar Password */}
-      {isPassModalOpen && (
+      {isSuperAdmin && isPassModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setIsPassModalOpen(false)}

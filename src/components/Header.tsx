@@ -446,41 +446,43 @@ export const Header: React.FC = () => {
               )}
             </div>
 
-            {/* Pemisah '|' */}
-            <span className="text-slate-300 font-light select-none text-sm">|</span>
-
-            {/* 3. Admin / Log Keluar */}
-            {currentUser ? (
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 shadow-xs font-bold"
-                title={`Log Keluar (${currentUser.id} - ${currentUser.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Admin'})`}
-              >
-                <LogOut className="w-3.5 h-3.5 text-rose-500" />
-                <span>Log Keluar</span>
-                <span
-                  className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse ml-0.5"
-                  title="Sesi Aktif"
-                />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('admin');
-                  setIsMenuOpen(false);
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer font-bold ${
-                  activeTab === 'admin'
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
-                }`}
-                title="Log Masuk Akaun Pengguna / Super Admin"
-              >
-                <KeyRound className="w-3.5 h-3.5 text-amber-500" />
-                <span>Log Masuk</span>
-              </button>
+            {/* 3. Admin / Log Keluar (Log Keluar hanya untuk Super Admin sahaja) */}
+            {(!currentUser || isSuperAdmin) && (
+              <>
+                <span className="text-slate-300 font-light select-none text-sm">|</span>
+                {currentUser ? (
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 shadow-xs font-bold"
+                    title={`Log Keluar (${currentUser.id} - Super Admin)`}
+                  >
+                    <LogOut className="w-3.5 h-3.5 text-rose-500" />
+                    <span>Log Keluar</span>
+                    <span
+                      className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse ml-0.5"
+                      title="Sesi Aktif"
+                    />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('admin');
+                      setIsMenuOpen(false);
+                    }}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer font-bold ${
+                      activeTab === 'admin'
+                        ? 'bg-slate-900 text-white shadow-xs'
+                        : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                    title="Log Masuk Akaun Pengguna / Super Admin"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Log Masuk</span>
+                  </button>
+                )}
+              </>
             )}
           </nav>
 
