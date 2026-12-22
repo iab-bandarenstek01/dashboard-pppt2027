@@ -4310,6 +4310,52 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           message: `Akses Terhad: Anda hanya dibenarkan menambah program bagi Pusat / Jabatan yang berkaitan dengan anda.`,
         };
       }
+
+      const isPrivilegedCreator =
+        currentUser.levelId === 'KETUA_JABATAN' || currentUser.levelId === 'KETUA_PUSAT';
+
+      if (!isPrivilegedCreator) {
+        const userIdNorm = (currentUser.id || '').trim().toUpperCase();
+        const userNameNorm = (currentUser.name || '').trim().toUpperCase();
+        const userEmailNorm = (currentUser.emel || '').trim().toUpperCase();
+        const matchedPeg = pegawaiList.find(
+          (pg) =>
+            (pg.id && userIdNorm && pg.id.trim().toUpperCase() === userIdNorm) ||
+            (pg.nama && userNameNorm && pg.nama.trim().toUpperCase() === userNameNorm) ||
+            (pg.emel && userEmailNorm && pg.emel.trim().toUpperCase() === userEmailNorm)
+        );
+        const pegIdNorm = (matchedPeg?.id || '').trim().toUpperCase();
+        const pegNameNorm = (matchedPeg?.nama || '').trim().toUpperCase();
+
+        const matchesCurrentStaff = (staffId?: string, staffName?: string) => {
+          const sId = (staffId || '').trim().toUpperCase();
+          const sName = (staffName || '').trim().toUpperCase();
+          return (
+            (sId !== '' && (sId === userIdNorm || (pegIdNorm !== '' && sId === pegIdNorm))) ||
+            (sName !== '' && (sName === userNameNorm || (pegNameNorm !== '' && sName === pegNameNorm)))
+          );
+        };
+
+        const isRoleInProgram =
+          matchesCurrentStaff(data.pengurusId, data.pengurusNama) ||
+          matchesCurrentStaff(data.pengurusBersamaId, data.pengurusBersamaNama) ||
+          matchesCurrentStaff(data.urusSetiaId, data.urusSetiaNama);
+
+        if (!isRoleInProgram) {
+          logActivity({
+            action_type: 'UNAUTHORIZED_ACCESS',
+            module_name: 'Perincian Program',
+            activity_description: `Blocked new program "${data.namaProgram}" because user "${currentUser.name}" (${currentUser.id}) is not Pengurus, Pengurus Bersama, or Urus Setia`,
+            record_id: data.kodProgram || '-',
+            status: 'BLOCKED',
+          });
+          return {
+            success: false,
+            message:
+              'Simpan Ditolak: Sila pastikan anda dipilih sebagai Pengurus, Pengurus Bersama, atau Urus Setia program ini sebelum menyimpan Borang Pendaftaran Baru (kecuali Level ID Ketua Jabatan atau Ketua Pusat).',
+          };
+        }
+      }
     }
 
     // Semakan JUMLAH BAKI TERKINI Jabatan apabila Ketua Jabatan menambah program baharu

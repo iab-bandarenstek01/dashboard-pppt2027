@@ -235,7 +235,6 @@ export const AdminPage: React.FC = () => {
   const [editingAdminUser, setEditingAdminUser] = useState<AdminUser | null>(null);
   const [editAdminLevelId, setEditAdminLevelId] = useState<AdminLevelId>('URUS_SETIA');
   const [editAdminName, setEditAdminName] = useState('');
-  const [editAdminPassword, setEditAdminPassword] = useState('');
   const [editAdminEmel, setEditAdminEmel] = useState('');
   const [editAdminPusat, setEditAdminPusat] = useState('');
   const [editAdminJabatan, setEditAdminJabatan] = useState('');
@@ -1653,14 +1652,6 @@ export const AdminPage: React.FC = () => {
       pegawaiList.find((p) => p.id.toUpperCase() === user.id.toUpperCase()) ||
       pegawaiList.find((p) => p.nama.trim().toUpperCase() === (user.name || '').trim().toUpperCase());
     setEditAdminEmel((user.emel || matchedPegForEmail?.emel || '').trim().toLowerCase());
-    setEditAdminPassword(
-      user.password ||
-        (user.id.toUpperCase() === 'AMAN' && currentUser?.id.toUpperCase() === 'AMAN'
-          ? currentUser.password || ''
-          : !user.firebaseAuthSynced
-          ? '123'
-          : '')
-    );
     setEditAdminPusat(user.pusat || pusatList[0] || '');
     setEditAdminJabatan(user.jabatan || '');
 
@@ -1811,21 +1802,6 @@ export const AdminPage: React.FC = () => {
       primaryJabatan = '';
     }
 
-    const trimmedPassword = editAdminPassword.trim();
-    if (!trimmedPassword) {
-      const errMsg = 'Kata Laluan wajib diisi dan tidak boleh dibiarkan kosong.';
-      setEditAdminMsg({
-        type: 'error',
-        text: errMsg,
-      });
-      showNotification({
-        type: 'error',
-        title: 'Gagal Mengemaskini ID Pengguna',
-        message: errMsg,
-      });
-      return;
-    }
-
     // Detect exact fields updated for clear audit popup notification
     const updatedChanges: string[] = [];
     const trimmedName = editAdminName.trim();
@@ -1838,9 +1814,6 @@ export const AdminPage: React.FC = () => {
       updatedChanges.push(
         `Level ID: ${getAdminLevelLabel(prevLevel)} → ${getAdminLevelLabel(finalLevel)}`
       );
-    }
-    if (trimmedPassword !== (editingAdminUser.password || '').trim()) {
-      updatedChanges.push('Kata Laluan: Dikemaskini');
     }
     const finalPusatVal = finalLevel === 'SUPER_ADMIN' ? '' : editAdminPusat;
     if (finalPusatVal !== (editingAdminUser.pusat || '')) {
@@ -1901,7 +1874,6 @@ export const AdminPage: React.FC = () => {
       const res = await updateAdminUser(editingAdminUser.id, {
         name: trimmedName,
         emel: trimmedEmel,
-        password: trimmedPassword,
         role: finalLevel === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN',
         levelId: finalLevel,
         pusat: finalPusatVal,
@@ -4266,39 +4238,16 @@ export const AdminPage: React.FC = () => {
 
                           <div>
                             <label className="block font-semibold text-slate-700 uppercase tracking-wider text-[11px] mb-1">
-                              Kata Laluan *
+                              Emel Google / Rasmi (Untuk Log Masuk Google)
                             </label>
                             <input
-                              type="text"
-                              required
-                              placeholder="Masukkan kata laluan semasa / baharu"
-                              value={editAdminPassword}
-                              onChange={(e) => setEditAdminPassword(e.target.value)}
-                              className={`w-full py-2 px-3 bg-white border rounded-md focus:outline-none focus:ring-1 font-mono ${
-                                !editAdminPassword.trim()
-                                  ? 'border-rose-400 focus:ring-rose-600'
-                                  : 'border-slate-300 focus:ring-slate-900'
-                              }`}
+                              type="email"
+                              value={editAdminEmel}
+                              onChange={(e) => setEditAdminEmel(e.target.value)}
+                              placeholder="nama@iab.moe.gov.my"
+                              className="w-full py-2 px-3 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-slate-900 lowercase"
                             />
-                            {!editAdminPassword.trim() && (
-                              <p className="text-[10px] text-rose-600 font-semibold mt-1">
-                                Kata Laluan tidak boleh kosong untuk menyimpan kemaskini.
-                              </p>
-                            )}
                           </div>
-                        </div>
-
-                        <div>
-                          <label className="block font-semibold text-slate-700 uppercase tracking-wider text-[11px] mb-1">
-                            Emel Google / Rasmi (Untuk Log Masuk Google)
-                          </label>
-                          <input
-                            type="email"
-                            value={editAdminEmel}
-                            onChange={(e) => setEditAdminEmel(e.target.value)}
-                            placeholder="nama@iab.moe.gov.my"
-                            className="w-full py-2 px-3 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-slate-900 lowercase"
-                          />
                         </div>
 
                         {editAdminLevelId !== 'SUPER_ADMIN' && editingAdminUser.id.toUpperCase() !== 'AMAN' && (

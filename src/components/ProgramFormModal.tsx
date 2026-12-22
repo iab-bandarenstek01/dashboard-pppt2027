@@ -864,6 +864,52 @@ export const ProgramFormModal: React.FC = () => {
     const pengurusBersamaObj = pegawaiList.find((p) => p.id === pengurusBersamaId);
     const urusSetiaObj = pegawaiList.find((p) => p.id === urusSetiaId);
 
+    // Semakan sebelum simpan Borang Pendaftaran Baru:
+    // Super Admin, Ketua Jabatan & Ketua Pusat dibenarkan terus simpan;
+    // Pengguna lain (cth: P/PB, Urus Setia, dll.) wajib merupakan Pengurus, Pengurus Bersama, atau Urus Setia program ini.
+    if (!isEditMode) {
+      const isPrivilegedCreator =
+        isSuperAdmin ||
+        currentUser?.levelId === 'KETUA_JABATAN' ||
+        currentUser?.levelId === 'KETUA_PUSAT';
+
+      if (!isPrivilegedCreator) {
+        const userIdNorm = (currentUser?.id || '').trim().toUpperCase();
+        const userNameNorm = (currentUser?.name || '').trim().toUpperCase();
+        const userEmailNorm = (currentUser?.emel || '').trim().toUpperCase();
+        const matchedPeg = pegawaiList.find(
+          (pg) =>
+            (pg.id && userIdNorm && pg.id.trim().toUpperCase() === userIdNorm) ||
+            (pg.nama && userNameNorm && pg.nama.trim().toUpperCase() === userNameNorm) ||
+            (pg.emel && userEmailNorm && pg.emel.trim().toUpperCase() === userEmailNorm)
+        );
+        const pegIdNorm = (matchedPeg?.id || '').trim().toUpperCase();
+        const pegNameNorm = (matchedPeg?.nama || '').trim().toUpperCase();
+
+        const matchesCurrentStaff = (staffId?: string, staffName?: string) => {
+          const sId = (staffId || '').trim().toUpperCase();
+          const sName = (staffName || '').trim().toUpperCase();
+          return (
+            (sId !== '' && (sId === userIdNorm || (pegIdNorm !== '' && sId === pegIdNorm))) ||
+            (sName !== '' && (sName === userNameNorm || (pegNameNorm !== '' && sName === pegNameNorm)))
+          );
+        };
+
+        const isRoleInProgram =
+          matchesCurrentStaff(pengurusId, pengurusObj?.nama) ||
+          matchesCurrentStaff(pengurusBersamaId, pengurusBersamaObj?.nama) ||
+          matchesCurrentStaff(urusSetiaId, urusSetiaObj?.nama);
+
+        if (!isRoleInProgram) {
+          failValidation(
+            'Simpan Ditolak: Sila pastikan anda dipilih sebagai Pengurus, Pengurus Bersama, atau Urus Setia program ini sebelum menyimpan Borang Pendaftaran Baru (kecuali Level ID Ketua Jabatan atau Ketua Pusat).',
+            false
+          );
+          return;
+        }
+      }
+    }
+
     const startDate = new Date(tarikhMula);
     const tahun = !isNaN(startDate.getFullYear()) ? startDate.getFullYear() : 2026;
     const bulan = !isNaN(startDate.getMonth()) ? startDate.getMonth() + 1 : 6;
