@@ -254,6 +254,33 @@ export const AdminPage: React.FC = () => {
   const [pegawaiFormJawatan, setPegawaiFormJawatan] = useState('');
   const [pegawaiFormEmel, setPegawaiFormEmel] = useState('');
   const [pegawaiFormNoHp, setPegawaiFormNoHp] = useState('');
+  const [pegawaiFormError, setPegawaiFormError] = useState<string | null>(null);
+
+  const duplicatePegawaiEmails = useMemo(() => {
+    const counts = new Map<string, Pegawai[]>();
+    pegawaiList.forEach((p) => {
+      const em = (p.emel || '').trim().toLowerCase();
+      if (!em) return;
+      const arr = counts.get(em) || [];
+      arr.push(p);
+      counts.set(em, arr);
+    });
+    const dupMap = new Map<string, Pegawai[]>();
+    counts.forEach((arr, em) => {
+      if (arr.length > 1) dupMap.set(em, arr);
+    });
+    return dupMap;
+  }, [pegawaiList]);
+
+  const duplicateEmailOwnerInForm = useMemo(() => {
+    const em = pegawaiFormEmel.trim().toLowerCase();
+    if (!em) return undefined;
+    return pegawaiList.find(
+      (p) =>
+        p.id.trim().toUpperCase() !== (editingPegawaiId || '').trim().toUpperCase() &&
+        (p.emel || '').trim().toLowerCase() === em
+    );
+  }, [pegawaiList, pegawaiFormEmel, editingPegawaiId]);
 
   // Table states for Master Data: Pegawai (autosort, limit 10/15/20/30/50/Semua, search, pagination)
   const [pegawaiDisplayLimit, setPegawaiDisplayLimit] = useState<string>('10');
@@ -526,14 +553,15 @@ export const AdminPage: React.FC = () => {
             .filter((p) => p.nama);
 
           const res = importPegawaiBulk(parsed);
-          setMasterIoMsg(
-            res.success
-              ? {
-                  type: 'success',
-                  text: `Import Pegawai berjaya: ${res.added} rekod baharu ditambah, ${res.updated} rekod dikemaskini daripada ${file.name}.`,
-                }
-              : { type: 'error', text: res.message || 'Gagal mengimport data pegawai.' }
-          );
+          const msg = res.success
+            ? `Import Pegawai berjaya: ${res.added} rekod baharu ditambah, ${res.updated} rekod dikemaskini daripada ${file.name}.`
+            : res.message || 'Gagal mengimport data pegawai.';
+          setMasterIoMsg({ type: res.success ? 'success' : 'error', text: msg });
+          showNotification({
+            type: res.success ? 'success' : 'error',
+            title: res.success ? 'Import Pegawai Berjaya' : 'Import Pegawai Dibatalkan',
+            message: msg,
+          });
         } else if (category === 'kluster') {
           const items = rows
             .map((r) => pickField(r, ['Nama Kluster', 'Kluster IAB', 'Kluster'], true))
@@ -1964,6 +1992,7 @@ export const AdminPage: React.FC = () => {
     setPegawaiFormJabatan('');
     setPegawaiFormEmel('');
     setPegawaiFormNoHp('');
+    setPegawaiFormError(null);
     setIsPegawaiFormOpen(true);
   };
 
@@ -1986,6 +2015,7 @@ export const AdminPage: React.FC = () => {
     }
     setPegawaiFormEmel(peg.emel || '');
     setPegawaiFormNoHp(peg.noHp || '');
+    setPegawaiFormError(null);
     setIsPegawaiFormOpen(true);
   };
 
@@ -2020,7 +2050,21 @@ export const AdminPage: React.FC = () => {
 
   const handleSavePegawai = (e: React.FormEvent) => {
     e.preventDefault();
+    setPegawaiFormError(null);
     if (!pegawaiFormNama.trim() || !pegawaiFormJawatan.trim()) return;
+
+    const cleanEmel = pegawaiFormEmel.trim().toLowerCase();
+    if (!cleanEmel) {
+      setPegawaiFormError('Sila masukkan Emel Rasmi pegawai.');
+      return;
+    }
+
+    if (duplicateEmailOwnerInForm) {
+      setPegawaiFormError(
+        `Emel Rasmi "${cleanEmel}" telah didaftarkan untuk pegawai lain (${duplicateEmailOwnerInForm.nama} - ${duplicateEmailOwnerInForm.id}). Setiap pegawai mesti mempunyai emel rasmi yang unik.`
+      );
+      return;
+    }
 
     const isDirector = isSpecialDirector(pegawaiFormJawatan);
     const isKP = isKetuaPusat(pegawaiFormJawatan);
@@ -2029,21 +2073,27 @@ export const AdminPage: React.FC = () => {
       pusat: isDirector ? 'TIDAK BERKENAAN' : pegawaiFormPusat,
       jabatan: isDirector || isKP ? 'TIDAK BERKENAAN' : pegawaiFormJabatan,
       jawatan: pegawaiFormJawatan.trim(),
-      emel: pegawaiFormEmel.trim().toLowerCase(),
+      emel: cleanEmel,
       noHp: pegawaiFormNoHp.trim(),
     };
 
-    if (editingPegawaiId) {
-      updatePegawai(editingPegawaiId, payload);
-    } else {
-      const id = getNextPegawaiId(pegawaiList);
-      addPegawai({
-        id,
-        ...payload,
-        label: `${id} (${payload.nama})`,
-      });
+    const res = editingPegawaiId
+      ? updatePegawai(editingPegawaiId, payload)
+      : (() => {
+          const id = getNextPegawaiId(pegawaiList);
+          return addPegawai({
+            id,
+            ...payload,
+            label: `${id} (${payload.nama})`,
+          });
+        })();
+
+    if (!res.success) {
+      setPegawaiFormError(res.message || 'Gagal menyimpan profil pegawai.');
+      return;
     }
 
+    setPegawaiFormError(null);
     setIsPegawaiFormOpen(false);
     setEditingPegawaiId(null);
   };
@@ -2603,6 +2653,25 @@ export const AdminPage: React.FC = () => {
                   </div>
                 </div>
 
+                {duplicatePegawaiEmails.size > 0 && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold">
+                        Perhatian: Dikesan {duplicatePegawaiEmails.size} Emel Rasmi yang bertindih dalam rekod pegawai sedia ada.
+                      </p>
+                      <p className="text-[11px] text-rose-700 mt-0.5">
+                        Setiap pegawai mesti mempunyai Emel Rasmi yang unik untuk log masuk Google. Sila kemaskini rekod bertindih berikut:{' '}
+                        {Array.from(duplicatePegawaiEmails.entries())
+                          .slice(0, 3)
+                          .map(([em, list]) => `${em} (${list.map((p) => p.id).join(', ')})`)
+                          .join('; ')}
+                        {duplicatePegawaiEmails.size > 3 ? ` (+${duplicatePegawaiEmails.size - 3} lagi)` : ''}.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 {/* Table Control Bar: Search & Page Limit Selection */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
                   {/* Search Bar */}
@@ -2831,8 +2900,31 @@ export const AdminPage: React.FC = () => {
                                 </td>
                                 <td className="py-3 px-3 text-[11px] text-slate-600">
                                   <div className="flex items-center gap-1 text-slate-700">
-                                    <Mail className="w-3 h-3 text-slate-400 shrink-0" />
-                                    <span className="truncate max-w-[160px]" title={peg.emel}>{peg.emel || '-'}</span>
+                                    <Mail
+                                      className={`w-3 h-3 shrink-0 ${
+                                        peg.emel && duplicatePegawaiEmails.has(peg.emel.trim().toLowerCase())
+                                          ? 'text-rose-500'
+                                          : 'text-slate-400'
+                                      }`}
+                                    />
+                                    <span
+                                      className={`truncate max-w-[160px] ${
+                                        peg.emel && duplicatePegawaiEmails.has(peg.emel.trim().toLowerCase())
+                                          ? 'text-rose-700 font-semibold'
+                                          : ''
+                                      }`}
+                                      title={peg.emel}
+                                    >
+                                      {peg.emel || '-'}
+                                    </span>
+                                    {peg.emel && duplicatePegawaiEmails.has(peg.emel.trim().toLowerCase()) && (
+                                      <span
+                                        className="px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 border border-rose-200 text-[9px] font-bold uppercase shrink-0"
+                                        title="Emel rasmi bertindih dengan pegawai lain"
+                                      >
+                                        Bertindih
+                                      </span>
+                                    )}
                                   </div>
                                   <div className="flex items-center gap-1 text-slate-600 mt-0.5 font-mono text-[10px]">
                                     <Phone className="w-3 h-3 text-slate-400 shrink-0" />
@@ -2952,6 +3044,7 @@ export const AdminPage: React.FC = () => {
                           onClick={() => {
                             setIsPegawaiFormOpen(false);
                             setEditingPegawaiId(null);
+                            setPegawaiFormError(null);
                           }}
                           className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
                           title="Tutup Borang"
@@ -2962,6 +3055,12 @@ export const AdminPage: React.FC = () => {
 
                       {/* Modal Form */}
                       <form onSubmit={handleSavePegawai} className="p-6 overflow-y-auto space-y-4 text-xs">
+                        {pegawaiFormError && (
+                          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-start gap-2">
+                            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                            <span>{pegawaiFormError}</span>
+                          </div>
+                        )}
                         <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 flex items-center justify-between">
                           <div>
                             <span className="text-[10px] text-blue-700 font-bold uppercase tracking-wider block">
@@ -3104,9 +3203,21 @@ export const AdminPage: React.FC = () => {
                               required
                               placeholder="CTH: ahmad.ismail@iab.moe.edu.my"
                               value={pegawaiFormEmel}
-                              onChange={(e) => setPegawaiFormEmel(e.target.value)}
-                              className="w-full py-2 px-3 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-900 font-medium lowercase text-slate-900"
+                              onChange={(e) => {
+                                setPegawaiFormEmel(e.target.value);
+                                if (pegawaiFormError) setPegawaiFormError(null);
+                              }}
+                              className={`w-full py-2 px-3 bg-white border rounded-lg focus:outline-none focus:ring-1 font-medium lowercase text-slate-900 ${
+                                duplicateEmailOwnerInForm
+                                  ? 'border-rose-400 focus:ring-rose-500 bg-rose-50/30'
+                                  : 'border-slate-300 focus:ring-slate-900'
+                              }`}
                             />
+                            {duplicateEmailOwnerInForm && (
+                              <p className="mt-1 text-[11px] font-medium text-rose-600">
+                                Emel ini telah digunakan oleh {duplicateEmailOwnerInForm.nama} ({duplicateEmailOwnerInForm.id}). Sila guna emel unik.
+                              </p>
+                            )}
                           </div>
 
                           {/* 6. NO. HP: */}
@@ -3132,6 +3243,7 @@ export const AdminPage: React.FC = () => {
                             onClick={() => {
                               setIsPegawaiFormOpen(false);
                               setEditingPegawaiId(null);
+                              setPegawaiFormError(null);
                             }}
                             className="px-4 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
                           >

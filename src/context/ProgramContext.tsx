@@ -203,8 +203,8 @@ interface ProgramContextType {
   updateKluster: (oldKluster: string, newKluster: string) => { success: boolean; message?: string };
   deleteKluster: (namaKluster: string) => { success: boolean; message?: string };
 
-  addPegawai: (pegawai: Pegawai) => void;
-  updatePegawai: (id: string, updated: Partial<Pegawai>) => void;
+  addPegawai: (pegawai: Pegawai) => { success: boolean; message?: string };
+  updatePegawai: (id: string, updated: Partial<Pegawai>) => { success: boolean; message?: string };
   deletePegawai: (id: string) => void;
 
   addPusat: (namaPusat: string, kluster?: string) => { success: boolean; message?: string };
@@ -3760,6 +3760,26 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return { success: false, message: 'Format Emel Rasmi tidak sah. Sila masukkan emel yang betul.' };
     }
 
+    const matchedPeg = pegawaiList.find(
+      (p) =>
+        (currentUser.name && p.nama.trim().toUpperCase() === currentUser.name.trim().toUpperCase()) ||
+        (currentUser.id && p.id.trim().toUpperCase() === currentUser.id.trim().toUpperCase())
+    );
+
+    if (cleanEmel) {
+      const dupPeg = pegawaiList.find(
+        (p) =>
+          (!matchedPeg || p.id.trim().toUpperCase() !== matchedPeg.id.trim().toUpperCase()) &&
+          (p.emel || '').trim().toLowerCase() === cleanEmel
+      );
+      if (dupPeg) {
+        return {
+          success: false,
+          message: `Emel Rasmi "${cleanEmel}" telah digunakan oleh pegawai lain (${dupPeg.nama} - ${dupPeg.id}). Sila gunakan emel rasmi yang unik.`,
+        };
+      }
+    }
+
     const updatedUser: AdminUser = { ...currentUser, noHp: cleanNoHp, emel: cleanEmel };
 
     setAdminUsers((prev) =>
@@ -3775,11 +3795,6 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       handleFirestoreError(err, { operation: OperationType.UPDATE, path: `admins/${currentUser.id}` });
     });
 
-    const matchedPeg = pegawaiList.find(
-      (p) =>
-        (currentUser.name && p.nama.trim().toUpperCase() === currentUser.name.trim().toUpperCase()) ||
-        (currentUser.id && p.id.trim().toUpperCase() === currentUser.id.trim().toUpperCase())
-    );
     if (matchedPeg) {
       setPegawaiList((prev) =>
         prev.map((p) => (p.id === matchedPeg.id ? { ...p, noHp: cleanNoHp, emel: cleanEmel } : p))
@@ -5172,10 +5187,25 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
     return { success: true, message: `Kluster IAB "${namaKluster}" telah berjaya dipadam.` };
   };
-  const addPegawai = (peg: Pegawai) => {
+  const addPegawai = (peg: Pegawai): { success: boolean; message?: string } => {
+    const cleanEmel = (peg.emel || '').trim().toLowerCase();
+    if (cleanEmel) {
+      const dupPeg = pegawaiList.find(
+        (p) =>
+          p.id.trim().toUpperCase() !== peg.id.trim().toUpperCase() &&
+          (p.emel || '').trim().toLowerCase() === cleanEmel
+      );
+      if (dupPeg) {
+        return {
+          success: false,
+          message: `Emel Rasmi "${cleanEmel}" telah didaftarkan untuk pegawai lain (${dupPeg.nama} - ${dupPeg.id}). Setiap pegawai mesti mempunyai emel rasmi yang unik.`,
+        };
+      }
+    }
+
     const normalizedPeg: Pegawai = {
       ...peg,
-      ...(peg.emel !== undefined ? { emel: peg.emel.trim().toLowerCase() } : {}),
+      ...(peg.emel !== undefined ? { emel: cleanEmel } : {}),
     };
     setPegawaiList((prev) => [...prev, normalizedPeg]);
     setDoc(doc(db, 'pegawai', normalizedPeg.id), sanitizeData(normalizedPeg)).catch((err) => {
@@ -5188,12 +5218,28 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       record_id: normalizedPeg.id,
       status: 'SUCCESS',
     });
+    return { success: true };
   };
 
-  const updatePegawai = (id: string, updated: Partial<Pegawai>) => {
+  const updatePegawai = (id: string, updated: Partial<Pegawai>): { success: boolean; message?: string } => {
+    const cleanEmel = updated.emel !== undefined ? updated.emel.trim().toLowerCase() : undefined;
+    if (cleanEmel) {
+      const dupPeg = pegawaiList.find(
+        (p) =>
+          p.id.trim().toUpperCase() !== id.trim().toUpperCase() &&
+          (p.emel || '').trim().toLowerCase() === cleanEmel
+      );
+      if (dupPeg) {
+        return {
+          success: false,
+          message: `Emel Rasmi "${cleanEmel}" telah didaftarkan untuk pegawai lain (${dupPeg.nama} - ${dupPeg.id}). Setiap pegawai mesti mempunyai emel rasmi yang unik.`,
+        };
+      }
+    }
+
     const normalizedUpdate: Partial<Pegawai> = {
       ...updated,
-      ...(updated.emel !== undefined ? { emel: updated.emel.trim().toLowerCase() } : {}),
+      ...(cleanEmel !== undefined ? { emel: cleanEmel } : {}),
     };
     setPegawaiList((prev) =>
       prev.map((p) =>
@@ -5220,6 +5266,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       record_id: id,
       status: 'SUCCESS',
     });
+    return { success: true };
   };
 
   const deletePegawai = (id: string) => {
@@ -5913,6 +5960,31 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         added++;
       }
     });
+
+    const changedEmails = new Set(
+      changedRecords.map((p) => (p.emel || '').trim().toLowerCase()).filter(Boolean)
+    );
+    const emailOwners = new Map<string, Pegawai>();
+    const duplicateCollisions: string[] = [];
+    Array.from(nextMap.values()).forEach((p) => {
+      const em = (p.emel || '').trim().toLowerCase();
+      if (!em || !changedEmails.has(em)) return;
+      const prevOwner = emailOwners.get(em);
+      if (prevOwner) {
+        duplicateCollisions.push(`${em} (${prevOwner.id} ${prevOwner.nama} & ${p.id} ${p.nama})`);
+      } else {
+        emailOwners.set(em, p);
+      }
+    });
+
+    if (duplicateCollisions.length > 0) {
+      return {
+        success: false,
+        added: 0,
+        updated: 0,
+        message: `Import dibatalkan: Emel Rasmi pegawai mesti unik. Dikesan emel bertindih pada: ${duplicateCollisions.slice(0, 3).join('; ')}${duplicateCollisions.length > 3 ? ` (+${duplicateCollisions.length - 3} lagi)` : ''}.`,
+      };
+    }
 
     const nextList = Array.from(nextMap.values());
     setPegawaiList(nextList);
