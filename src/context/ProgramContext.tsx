@@ -2465,7 +2465,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setCurrentUser(null);
         return {
           success: false,
-          message: `Emel Google "${credUser.email || '-'}" tidak berdaftar dalam rekod Pengurusan Profil Pegawai sistem. Sila hubungi Super Admin atau En. Wan Roshuaman untuk bantuan pendaftaran emel rasmi anda.`,
+          message: `Emel Google "${credUser.email || '-'}" tidak berdaftar dalam rekod Pengurusan Profil Pegawai sistem. Sila hubungi En. Wan Roshuaman (019-2018555) untuk bantuan pendaftaran emel rasmi anda.`,
         };
       }
 
