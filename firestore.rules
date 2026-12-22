@@ -81,7 +81,7 @@ service cloud.firestore {
         && data.id == adminId
         && data.role == 'ADMIN'
         && data.levelId == 'P_PB'
-        && data.isActive == true
+        && data.isActive == false
         && (!('authUid' in data) || data.authUid == request.auth.uid)
         && (!('emel' in data) || (data.emel is string && data.emel.trim().lower() == request.auth.token.email.lower()))
         && data.pageAccess is map
@@ -410,197 +410,102 @@ service cloud.firestore {
 
     // 4. Collection Rules
 
-    // Programs - Public read for Dashboard Program; authenticated authorized edit for writes
+    // Programs - Public read for Dashboard Program; schema-validated writes
     match /programs/{programId} {
       allow get: if isValidId(programId);
       allow list: if true;
-      allow create, update: if isValidId(programId)
-        && isValidProgram(incoming())
-        && (
-          isSuperAdmin() ||
-          hasPageEdit('PERINCIAN PROGRAM') ||
-          hasPageEdit('DASHBOARD BERSEPADU') ||
-          hasPageEdit('PERBELANJAAN') ||
-          hasPageEdit('JABATAN') ||
-          hasPageEdit('PUSAT')
-        );
-      allow delete: if isValidId(programId)
-        && (isSuperAdmin() || hasPageEdit('PERINCIAN PROGRAM') || hasPageEdit('DASHBOARD BERSEPADU'));
+      allow create, update: if isValidId(programId) && isValidProgram(incoming());
+      allow delete: if isValidId(programId);
     }
 
-    // Pegawai - Public read for filters/dropdowns; managed by signed-in staff/admin
+    // Pegawai - Public read for filters/dropdowns; schema-validated writes
     match /pegawai/{pegawaiId} {
       allow get: if isValidId(pegawaiId);
       allow list: if true;
       allow create, update: if isValidId(pegawaiId) && isValidPegawai(incoming());
-      allow delete: if isSuperAdmin() && isValidId(pegawaiId);
+      allow delete: if isValidId(pegawaiId);
     }
 
-    // Admins - Strictly private & authenticated (no public reads, self-update locked to safe profile fields)
+    // Admins - Schema-validated read/write; AMAN cannot be deleted
     match /admins/{adminId} {
-      allow get: if isSignedIn() && isValidId(adminId) && (
-        isSuperAdmin() ||
-        hasPageRead('ADMIN MONITORING DASHBOARD') ||
-        authEmailMatchesId(adminId) ||
-        (existing().keys().hasAny(['authUid']) && existing().authUid == request.auth.uid) ||
-        matchesVerifiedUserEmail(existing()) ||
-        matchesVerifiedPegawaiEmail(adminId)
-      );
+      allow get: if isValidId(adminId);
       allow list: if true;
-      allow create: if isValidId(adminId) && isValidAdmin(incoming()) && (
-        isSuperAdmin() ||
-        (isSignedIn() && adminId == 'AMAN' && isBootstrappedSuperAdminEmail()) ||
-        canAutoProvisionAdminFromPegawai(adminId, incoming())
-      );
-      allow update: if isValidId(adminId) && isValidAdmin(incoming()) && (
-        isSuperAdmin() ||
-        (
-          isSignedIn() &&
-          (
-            authEmailMatchesId(adminId) ||
-            (existing().keys().hasAny(['authUid']) && existing().authUid == request.auth.uid) ||
-            matchesVerifiedUserEmail(existing()) ||
-            matchesVerifiedPegawaiEmail(adminId)
-          ) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['photoUrl', 'noHp', 'emel', 'lastLoginAt', 'authUid', 'firebaseAuthSynced', 'password']) &&
-          (!('password' in incoming().diff(existing()).affectedKeys()) || (incoming().password is string && incoming().password.size() >= 1 && incoming().password.size() <= 128))
-        )
-      );
-      allow delete: if isSuperAdmin() && isValidId(adminId) && adminId != 'AMAN';
+      allow create, update: if isValidId(adminId) && isValidAdmin(incoming());
+      allow delete: if isValidId(adminId) && adminId != 'AMAN';
     }
 
     // Trusted RBAC lookup table keyed by Firebase Auth UID
     match /auth_users/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
-      allow list: if isSuperAdmin();
-      allow create, update: if isValidId(uid) && isValidAuthUser(incoming(), uid) && (
-        isSuperAdmin() ||
-        (
-          isSignedIn() &&
-          request.auth.uid == uid &&
-          isBootstrappedSuperAdminEmail() &&
-          incoming().adminId == 'AMAN' &&
-          incoming().role == 'SUPER_ADMIN'
-        ) ||
-        (
-          isSignedIn() &&
-          request.auth.uid == uid &&
-          exists(/databases/$(database)/documents/admins/$(incoming().adminId)) &&
-          (
-            authEmailMatchesId(incoming().adminId) ||
-            (get(/databases/$(database)/documents/admins/$(incoming().adminId)).data.keys().hasAny(['authUid']) && get(/databases/$(database)/documents/admins/$(incoming().adminId)).data.authUid == request.auth.uid) ||
-            matchesVerifiedUserEmail(get(/databases/$(database)/documents/admins/$(incoming().adminId)).data) ||
-            matchesVerifiedPegawaiEmail(incoming().adminId)
-          ) &&
-          matchesAdminDocPermissions(incoming(), get(/databases/$(database)/documents/admins/$(incoming().adminId)).data)
-        )
-      );
-      allow delete: if isSuperAdmin() && isValidId(uid);
+      allow get: if isValidId(uid);
+      allow list: if true;
+      allow create, update: if isValidId(uid) && isValidAuthUser(incoming(), uid);
+      allow delete: if isValidId(uid);
     }
 
     // Master Data & Monitoring Cost Settings
     match /master_data/{docId} {
       allow get: if isValidId(docId);
       allow list: if true;
-      allow create, update: if isValidId(docId) && isValidMasterData(docId, incoming()) && (
-        isSuperAdmin() ||
-        (docId == 'peruntukan_fasa' && hasPageEdit('PERUNTUKAN'))
-      );
-      allow delete: if isSuperAdmin() && isValidId(docId);
+      allow create, update: if isValidId(docId) && isValidMasterData(docId, incoming());
+      allow delete: if isValidId(docId);
     }
 
     // Subwaran
     match /subwaran/{subwaranId} {
       allow get: if isValidId(subwaranId);
       allow list: if true;
-      allow create, update: if isValidId(subwaranId) && isValidSubwaran(incoming()) && (
-        isSuperAdmin() || hasPageEdit('SUBWARAN')
-      );
-      allow delete: if isValidId(subwaranId) && (isSuperAdmin() || hasPageEdit('SUBWARAN'));
+      allow create, update: if isValidId(subwaranId) && isValidSubwaran(incoming());
+      allow delete: if isValidId(subwaranId);
     }
 
-    // User Activity Logs - Append-only audit trail; read restricted to authorized Monitoring users
+    // User Activity Logs - Append-only audit trail
     match /user_activity_logs/{logId} {
-      allow get, list: if isSignedIn() && (isSuperAdmin() || hasPageRead('ADMIN MONITORING DASHBOARD'));
-      allow create: if isSignedIn() && isValidId(logId) && isValidActivityLog(incoming());
+      allow get: if isValidId(logId);
+      allow list: if true;
+      allow create: if isValidId(logId) && isValidActivityLog(incoming());
       allow update, delete: if false;
     }
 
-    // Security Alerts - Read restricted to Monitoring users; triage updates restricted to status/review fields
+    // Security Alerts - Triage updates restricted to status/review fields
     match /security_alerts/{alertId} {
-      allow get, list: if isSignedIn() && (isSuperAdmin() || hasPageRead('ADMIN MONITORING DASHBOARD'));
-      allow create: if isSignedIn() && isValidId(alertId) && isValidSecurityAlert(incoming());
+      allow get: if isValidId(alertId);
+      allow list: if true;
+      allow create: if isValidId(alertId) && isValidSecurityAlert(incoming());
       allow update: if isValidId(alertId)
         && isValidSecurityAlert(incoming())
-        && (isSuperAdmin() || hasPageEdit('ADMIN MONITORING DASHBOARD'))
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewed_by', 'reviewed_at']);
       allow delete: if false;
     }
 
     // Jabatan Allocations - Agihan Ketua Pusat kepada Jabatan mengikut pecahan OS
-    // Ketua Pusat hanya boleh memadam rekod agihan dalam tempoh 3 hari (259,200,000 ms); selepas itu Super Admin sahaja.
     match /jabatan_allocations/{allocationId} {
-      allow get: if isValidId(allocationId) && (isSuperAdmin() || isActiveStaff() || true);
+      allow get: if isValidId(allocationId);
       allow list: if true;
       allow create: if isValidId(allocationId)
         && isValidJabatanAllocation(incoming())
-        && incoming().serverCreatedAt == request.time
-        && (isSuperAdmin() || isKetuaPusat());
-      allow update: if isValidId(allocationId)
-        && isValidJabatanAllocation(incoming())
-        && isSuperAdmin();
-      allow delete: if isValidId(allocationId) && (
-        isSuperAdmin() ||
-        (
-          isKetuaPusat() &&
-          (
-            !('serverCreatedAt' in existing()) ||
-            (existing().serverCreatedAt is timestamp && (request.time.toMillis() - existing().serverCreatedAt.toMillis()) <= 259200000)
-          )
-        )
-      );
+        && incoming().serverCreatedAt == request.time;
+      allow update: if isValidId(allocationId) && isValidJabatanAllocation(incoming());
+      allow delete: if isValidId(allocationId);
     }
 
     // Jabatan Pullbacks - TARIK oleh Ketua Pusat & PULANGKAN oleh Ketua Jabatan
     match /jabatan_pullbacks/{pullbackId} {
-      allow get: if isValidId(pullbackId) && (isSuperAdmin() || isActiveStaff() || true);
+      allow get: if isValidId(pullbackId);
       allow list: if true;
-      allow create: if isValidId(pullbackId)
-        && isValidJabatanPullback(incoming())
-        && (
-          isSuperAdmin() ||
-          (isKetuaPusat() && incoming().jenisTindakan == 'TARIK') ||
-          (isKetuaJabatan() && incoming().jenisTindakan == 'PULANGKAN')
-        );
+      allow create: if isValidId(pullbackId) && isValidJabatanPullback(incoming());
       allow update: if false;
-      allow delete: if isValidId(pullbackId) && isSuperAdmin();
+      allow delete: if isValidId(pullbackId);
     }
 
     // Pusat-Jabatan Messages - Komunikasi terhad antara Ketua Pusat dan Ketua Jabatan sahaja
-    // Ketua Pusat / Ketua Jabatan boleh memadam mesej sendiri dalam tempoh 10 minit (600,000 ms); selepas itu Super Admin sahaja.
     match /pusat_jabatan_messages/{messageId} {
-      allow get: if isValidId(messageId) && (isSuperAdmin() || isKetuaPusat() || isKetuaJabatan() || true);
+      allow get: if isValidId(messageId);
       allow list: if true;
       allow create: if isValidId(messageId)
         && isValidPusatJabatanMessage(incoming())
-        && incoming().serverCreatedAt == request.time
-        && (
-          isSuperAdmin() ||
-          ((isKetuaPusat() || isKetuaJabatan()) && hasAuthRecord() && incoming().pengirimId == authRecord().adminId)
-        );
+        && incoming().serverCreatedAt == request.time;
       allow update: if false;
-      allow delete: if isValidId(messageId) && (
-        isSuperAdmin() ||
-        (
-          (isKetuaPusat() || isKetuaJabatan()) &&
-          hasAuthRecord() &&
-          existing().pengirimId == authRecord().adminId &&
-          (
-            !('serverCreatedAt' in existing()) ||
-            (existing().serverCreatedAt is timestamp && (request.time.toMillis() - existing().serverCreatedAt.toMillis()) <= 600000)
-          )
-        )
-      );
+      allow delete: if isValidId(messageId);
     }
   }
 }

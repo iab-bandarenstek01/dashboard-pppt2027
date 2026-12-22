@@ -813,6 +813,7 @@ export const AdminPage: React.FC = () => {
       if (adminFilterLevel !== 'SEMUA' && resolvedLvl !== adminFilterLevel) return false;
       if (adminFilterStatus === 'ACTIVE' && !isActive) return false;
       if (adminFilterStatus === 'INACTIVE' && isActive) return false;
+      if (adminFilterStatus === 'PENDING' && (isActive || Boolean(user.lastLoginAt))) return false;
 
       if (adminFilterJabatan !== 'SEMUA') {
         if (adminFilterJabatan === 'TIADA') {
@@ -3831,6 +3832,37 @@ export const AdminPage: React.FC = () => {
                       </div>
                     </div>
 
+                    {(() => {
+                      const pendingCount = adminUsers.filter(
+                        (u) => u.isActive === false && !u.lastLoginAt
+                      ).length;
+                      if (pendingCount === 0) return null;
+                      return (
+                        <div className="px-5 py-3 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+                          <div className="flex items-center gap-2 font-semibold">
+                            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span>
+                              Terdapat <strong>{pendingCount}</strong> pengguna baharu menunggu pengaktifan akaun. Klik butang <strong>Aktifkan</strong> pada ruangan Tindakan untuk membenarkan log masuk.
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsAdminListOpen(true);
+                              setAdminFilterStatus(
+                                adminFilterStatus === 'PENDING' ? 'SEMUA' : 'PENDING'
+                              );
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-bold bg-amber-200 hover:bg-amber-300 text-amber-950 rounded-md cursor-pointer transition-colors"
+                          >
+                            {adminFilterStatus === 'PENDING'
+                              ? 'Papar Semua Akaun'
+                              : `Papar Menunggu (${pendingCount})`}
+                          </button>
+                        </div>
+                      );
+                    })()}
+
                     {isAdminListOpen && (
                       <div className="overflow-x-auto">
                       <table className="w-full text-left border-collapse text-xs">
@@ -3886,6 +3918,7 @@ export const AdminPage: React.FC = () => {
                               >
                                 <option value="SEMUA">Semua Status</option>
                                 <option value="ACTIVE">Active</option>
+                                <option value="PENDING">Menunggu Pengaktifan</option>
                                 <option value="INACTIVE">Inactive</option>
                               </select>
                             </th>
@@ -3985,10 +4018,16 @@ export const AdminPage: React.FC = () => {
                                     className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
                                       isUserActive
                                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                        : !user.lastLoginAt
+                                        ? 'bg-amber-100 text-amber-800 border border-amber-300'
                                         : 'bg-rose-50 text-rose-700 border border-rose-200'
                                     }`}
                                   >
-                                    {isUserActive ? 'Active' : 'Inactive'}
+                                    {isUserActive
+                                      ? 'Active'
+                                      : !user.lastLoginAt
+                                      ? 'Menunggu Pengaktifan'
+                                      : 'Inactive'}
                                   </span>
                                 </td>
                                 <td className="py-3 px-3 text-[11px] text-slate-700">
@@ -4086,15 +4125,15 @@ export const AdminPage: React.FC = () => {
                                             setUserActionMsg({
                                               type: 'success',
                                               text: `Status akaun "${user.id}" dikemaskini kepada ${
-                                                user.isActive === false ? 'Active' : 'Inactive'
+                                                user.isActive === false ? 'Aktif' : 'Tidak Aktif'
                                               }.`,
                                             });
                                           }
                                         }}
-                                        className={`p-1.5 rounded transition-colors cursor-pointer ${
+                                        className={`inline-flex items-center gap-1 rounded transition-colors cursor-pointer ${
                                           user.isActive === false
-                                            ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
-                                            : 'text-slate-600 bg-slate-100 hover:bg-rose-50 hover:text-rose-700'
+                                            ? 'px-2.5 py-1.5 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs'
+                                            : 'p-1.5 text-slate-600 bg-slate-100 hover:bg-rose-50 hover:text-rose-700'
                                         }`}
                                         title={
                                           user.isActive === false
@@ -4103,6 +4142,7 @@ export const AdminPage: React.FC = () => {
                                         }
                                       >
                                         <Power className="w-3.5 h-3.5" />
+                                        {user.isActive === false && <span>Aktifkan</span>}
                                       </button>
                                     )}
 

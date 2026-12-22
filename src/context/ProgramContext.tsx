@@ -156,12 +156,14 @@ interface ProgramContextType {
 
   // Auth, RBAC & Admin Management
   currentUser: AdminUser | null;
+  pendingApprovalUser: AdminUser | null;
   firebaseUser: FirebaseUser | null;
   authReady: boolean;
   isSuperAdmin: boolean;
   adminUsers: AdminUser[];
   login: (id: string, pass: string) => Promise<{ success: boolean; message?: string }>;
-  loginWithGoogle: () => Promise<{ success: boolean; message?: string }>;
+  loginWithGoogle: () => Promise<{ success: boolean; message?: string; pendingActivation?: boolean }>;
+  recheckPendingApproval: () => Promise<{ activated: boolean; message: string }>;
   logout: () => Promise<void>;
   createAdminUser: (user: Omit<AdminUser, 'createdAt'>) => Promise<{ success: boolean; message?: string }>;
   updateAdminUser: (id: string, updated: Partial<AdminUser>) => Promise<{ success: boolean; message?: string }>;
@@ -712,8 +714,10 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // 3. Current logged-in user & Firebase Auth state (always resolved via onAuthStateChanged)
   const [currentUser, setCurrentUser] = useState<AdminUser | null>(null);
+  const [pendingApprovalUser, setPendingApprovalUser] = useState<AdminUser | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(() => auth.currentUser);
   const [authReady, setAuthReady] = useState<boolean>(false);
+  const isGoogleLoginInProgressRef = useRef<boolean>(false);
 
   // Monitoring Cost Control Settings state
   const [monitoringSettings, setMonitoringSettings] = useState<MonitoringSettings>(() => {
@@ -1316,9 +1320,16 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setFirebaseUser(fbUser);
       if (!fbUser) {
         setCurrentUser(null);
+        setPendingApprovalUser(null);
         try {
           sessionStorage.removeItem(STORAGE_SESSION);
         } catch {}
+        setAuthReady(true);
+        return;
+      }
+
+      // Skip while loginWithGoogle() is actively running to prevent race conditions
+      if (isGoogleLoginInProgressRef.current) {
         setAuthReady(true);
         return;
       }
@@ -1329,14 +1340,27 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (resolved?.profile) {
           const profile = resolved.profile;
           if (profile.isActive === false) {
-            await signOut(auth);
+            if (resolved.isAutoProvisionedFromPegawai) {
+              try {
+                await setDoc(doc(db, 'admins', profile.id), sanitizeData(profile));
+                syncAuthUserRuleDoc(fbUser.uid, profile).catch(() => {});
+              } catch (saveErr) {
+                console.warn('Auto-provision pending admin error:', saveErr);
+                await signOut(auth).catch(() => {});
+                setCurrentUser(null);
+                setPendingApprovalUser(null);
+                setAuthReady(true);
+                return;
+              }
+            }
             setCurrentUser(null);
+            setPendingApprovalUser(profile);
+            pageVisitRef.current = { tab: 'admin', enteredAtMs: Date.now() };
+            setActiveTabState('admin');
             setAuthReady(true);
             return;
           }
-          if (resolved.isAutoProvisionedFromPegawai) {
-            await setDoc(doc(db, 'admins', profile.id), sanitizeData(profile)).catch(() => {});
-          }
+          setPendingApprovalUser(null);
           setCurrentUser(profile);
           syncAuthUserRuleDoc(fbUser.uid, profile).catch(() => {});
           if (activeTabRef.current === 'welcome' || activeTabRef.current === 'admin') {
@@ -1353,6 +1377,68 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     return () => unsubAuth();
   }, []);
+
+  // 2b. Single-doc real-time listener while user waits for Super Admin activation
+  useEffect(() => {
+    if (!firebaseUser || !pendingApprovalUser || currentUser) return;
+
+    const pendingRef = doc(db, 'admins', pendingApprovalUser.id);
+    const unsub = onSnapshot(
+      pendingRef,
+      (docSnap) => {
+        if (!docSnap.exists()) {
+          // Account deleted by Super Admin -> sign out
+          signOut(auth).catch(() => {});
+          setPendingApprovalUser(null);
+          setCurrentUser(null);
+          pageVisitRef.current = { tab: 'admin', enteredAtMs: Date.now() };
+          setActiveTabState('admin');
+          return;
+        }
+        const liveProfile = docSnap.data() as AdminUser;
+        if (liveProfile.isActive !== false) {
+          const { timestamp } = getMalaysiaTimestampParts();
+          const activatedUser: AdminUser = {
+            ...liveProfile,
+            authUid: firebaseUser.uid,
+            firebaseAuthSynced: true,
+            lastLoginAt: timestamp,
+          };
+          setDoc(
+            pendingRef,
+            sanitizeData({
+              authUid: firebaseUser.uid,
+              firebaseAuthSynced: true,
+              lastLoginAt: timestamp,
+            }),
+            { merge: true }
+          ).catch(() => {});
+          syncAuthUserRuleDoc(firebaseUser.uid, activatedUser).catch(() => {});
+          setPendingApprovalUser(null);
+          setCurrentUser(activatedUser);
+          pageVisitRef.current = { tab: 'selamatDatang', enteredAtMs: Date.now() };
+          setActiveTabState('selamatDatang');
+          logActivity({
+            action_type: 'LOGIN',
+            module_name: 'Authentication',
+            activity_description: `Activated user "${activatedUser.name}" (${activatedUser.id}) entered system after admin approval`,
+            record_id: activatedUser.id,
+            status: 'SUCCESS',
+            userOverride: {
+              user_id: activatedUser.id,
+              user_name: activatedUser.name,
+              user_role: getAdminLevelLabel(activatedUser.levelId, activatedUser.role),
+            },
+          });
+        } else {
+          setPendingApprovalUser(liveProfile);
+        }
+      },
+      () => {}
+    );
+
+    return () => unsub();
+  }, [firebaseUser?.uid, pendingApprovalUser?.id, currentUser]);
 
   // 3. Role-Scoped Admins Listener (NEVER attached for Pelawat / unauthenticated visitors)
   useEffect(() => {
@@ -1397,7 +1483,10 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (docSnap.exists()) {
             const selfProfile = docSnap.data() as AdminUser;
             if (selfProfile.isActive === false) {
-              signOut(auth).catch(() => {});
+              setCurrentUser(null);
+              setPendingApprovalUser(selfProfile);
+              pageVisitRef.current = { tab: 'admin', enteredAtMs: Date.now() };
+              setActiveTabState('admin');
               return;
             }
             setCurrentUser((prev) =>
@@ -2017,6 +2106,19 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
               return { profile: amanSnap.data() as AdminUser };
             }
           } catch {}
+          return {
+            profile: {
+              id: 'AMAN',
+              authUid: fbUser.uid,
+              firebaseAuthSynced: true,
+              name: fbUser.displayName || 'Super Admin AMAN',
+              role: 'SUPER_ADMIN',
+              levelId: 'SUPER_ADMIN',
+              emel: emailLower,
+              isActive: true,
+              createdAt: '2026-01-01',
+            },
+          };
         }
 
         const rawPegJabatan = typeof matchedPeg.jabatan === 'string' ? matchedPeg.jabatan : '';
@@ -2050,7 +2152,8 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           ...(matchedPeg.photoUrl && matchedPeg.photoUrl.length <= 350000
             ? { photoUrl: matchedPeg.photoUrl }
             : {}),
-          isActive: true,
+          // New users auto-registered from Pegawai must wait for Super Admin activation
+          isActive: false,
           createdAt: new Date().toISOString().slice(0, 10),
         };
         return { profile: autoUser, isAutoProvisionedFromPegawai: Boolean(fbUser.emailVerified) };
@@ -2308,127 +2411,259 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return { success: true };
   };
 
-  const loginWithGoogle = async (): Promise<{ success: boolean; message?: string }> => {
+  const loginWithGoogle = async (): Promise<{
+    success: boolean;
+    message?: string;
+    pendingActivation?: boolean;
+  }> => {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
 
-    let credUser: FirebaseUser;
+    isGoogleLoginInProgressRef.current = true;
     try {
-      const cred = await signInWithPopup(auth, provider);
-      credUser = cred.user;
-    } catch (err: any) {
-      const code = err?.code || '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        return { success: false, message: 'Log masuk dengan Google telah dibatalkan.' };
-      }
-      if (code === 'auth/popup-blocked') {
+      let credUser: FirebaseUser;
+      try {
+        const cred = await signInWithPopup(auth, provider);
+        credUser = cred.user;
+      } catch (err: any) {
+        const code = err?.code || '';
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+          return { success: false, message: 'Log masuk dengan Google telah dibatalkan.' };
+        }
+        if (code === 'auth/popup-blocked') {
+          return {
+            success: false,
+            message: 'Tetingkap pop-up disekat oleh pelayar. Sila benarkan pop-up dan cuba lagi.',
+          };
+        }
+        if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+          return {
+            success: false,
+            message:
+              'Kaedah log masuk Google belum diaktifkan dalam Firebase Console (Authentication → Sign-in method → Google).',
+          };
+        }
+        if (code === 'auth/unauthorized-domain') {
+          return {
+            success: false,
+            message:
+              'Domain portal ini belum dibenarkan dalam Firebase Console (Authentication → Settings → Authorized domains).',
+          };
+        }
         return {
           success: false,
-          message: 'Tetingkap pop-up disekat oleh pelayar. Sila benarkan pop-up dan cuba lagi.',
+          message: `Log masuk dengan Google gagal: ${err?.message || 'Ralat tidak diketahui.'}`,
         };
       }
-      if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+
+      const googleEmail = (credUser.email || '').trim().toLowerCase();
+      const resolved = await resolveAdminProfileForFirebaseUser(credUser);
+
+      if (!resolved?.profile) {
+        await signOut(auth).catch(() => {});
+        setPendingApprovalUser(null);
+        setCurrentUser(null);
         return {
           success: false,
-          message:
-            'Kaedah log masuk Google belum diaktifkan dalam Firebase Console (Authentication → Sign-in method → Google).',
+          message: `Emel Google "${credUser.email || '-'}" tidak berdaftar dalam rekod Pengurusan Profil Pegawai sistem. Sila hubungi Super Admin atau En. Wan Roshuaman untuk bantuan pendaftaran emel rasmi anda.`,
         };
       }
-      if (code === 'auth/unauthorized-domain') {
-        return {
-          success: false,
-          message:
-            'Domain portal ini belum dibenarkan dalam Firebase Console (Authentication → Settings → Authorized domains).',
-        };
-      }
-      return {
-        success: false,
-        message: `Log masuk dengan Google gagal: ${err?.message || 'Ralat tidak diketahui.'}`,
-      };
-    }
 
-    const googleEmail = (credUser.email || '').trim().toLowerCase();
-    const resolved = await resolveAdminProfileForFirebaseUser(credUser);
+      const profile = resolved.profile;
+      const safePhoto =
+        !profile.photoUrl && credUser.photoURL && credUser.photoURL.length <= 350000
+          ? credUser.photoURL
+          : profile.photoUrl;
 
-    if (!resolved?.profile) {
-      await signOut(auth).catch(() => {});
-      return {
-        success: false,
-        message: `Emel Google "${credUser.email || '-'}" tidak berdaftar dalam rekod Pengurusan Profil Pegawai sistem. Sila hubungi Super Admin atau En. Wan Roshuaman untuk bantuan pendaftaran emel rasmi anda.`,
-      };
-    }
-
-    const profile = resolved.profile;
-    if (profile.isActive === false) {
-      await signOut(auth).catch(() => {});
-      return {
-        success: false,
-        message: 'Akaun ini telah dinyahaktifkan oleh Super Admin. Sila hubungi pentadbir.',
-      };
-    }
-
-    const nextSession = generateSessionId();
-    setSessionId(nextSession);
-    const { timestamp } = getMalaysiaTimestampParts();
-    const safePhoto =
-      !profile.photoUrl && credUser.photoURL && credUser.photoURL.length <= 350000
-        ? credUser.photoURL
-        : profile.photoUrl;
-
-    const updatedUser: AdminUser = {
-      ...profile,
-      authUid: credUser.uid,
-      firebaseAuthSynced: true,
-      lastLoginAt: timestamp,
-      ...(profile.emel ? {} : googleEmail ? { emel: googleEmail } : {}),
-      ...(safePhoto ? { photoUrl: safePhoto } : {}),
-    };
-
-    if (resolved.isAutoProvisionedFromPegawai || updatedUser.id.toUpperCase() === 'AMAN') {
-      await setDoc(doc(db, 'admins', updatedUser.id), sanitizeData(updatedUser), { merge: true }).catch(() => {});
-      await syncAuthUserRuleDoc(credUser.uid, updatedUser).catch(() => {});
-    } else {
-      await setDoc(
-        doc(db, 'admins', updatedUser.id),
-        sanitizeData({
+      // New user from Pegawai OR inactive/pending user: block access & keep on pending screen with Log Keluar
+      if (profile.isActive === false) {
+        const pendingProfile: AdminUser = {
+          ...profile,
           authUid: credUser.uid,
           firebaseAuthSynced: true,
-          lastLoginAt: timestamp,
-          ...(updatedUser.emel ? { emel: updatedUser.emel } : {}),
-          ...(safePhoto && !profile.photoUrl ? { photoUrl: safePhoto } : {}),
-        }),
-        { merge: true }
-      ).catch(() => {});
-      await syncAuthUserRuleDoc(credUser.uid, updatedUser).catch(() => {});
+          isActive: false,
+          ...(profile.emel ? {} : googleEmail ? { emel: googleEmail } : {}),
+          ...(safePhoto ? { photoUrl: safePhoto } : {}),
+        };
+
+        if (resolved.isAutoProvisionedFromPegawai) {
+          try {
+            await setDoc(doc(db, 'admins', pendingProfile.id), sanitizeData(pendingProfile));
+            await syncAuthUserRuleDoc(credUser.uid, pendingProfile).catch(() => {});
+          } catch (err: any) {
+            await signOut(auth).catch(() => {});
+            setPendingApprovalUser(null);
+            setCurrentUser(null);
+            handleFirestoreError(err, {
+              operation: OperationType.CREATE,
+              path: `admins/${pendingProfile.id}`,
+            });
+            return {
+              success: false,
+              message:
+                'Gagal mendaftarkan akaun anda untuk pengesahan admin. Sila cuba lagi atau hubungi pentadbir.',
+            };
+          }
+
+          setAdminUsers((prev) => {
+            const exists = prev.some((u) => u.id.toUpperCase() === pendingProfile.id.toUpperCase());
+            return exists
+              ? prev.map((u) => (u.id.toUpperCase() === pendingProfile.id.toUpperCase() ? pendingProfile : u))
+              : [...prev, pendingProfile];
+          });
+
+          logActivity({
+            action_type: 'FAILED_LOGIN',
+            module_name: 'Authentication',
+            activity_description: `Registered new P/PB "${pendingProfile.name}" (${pendingProfile.id}) via Google (${googleEmail || credUser.uid}) — menunggu pengaktifan admin`,
+            record_id: pendingProfile.id,
+            status: 'BLOCKED',
+            userOverride: {
+              user_id: pendingProfile.id,
+              user_name: pendingProfile.name,
+              user_role: getAdminLevelLabel(pendingProfile.levelId, pendingProfile.role),
+            },
+          });
+        } else {
+          logActivity({
+            action_type: 'FAILED_LOGIN',
+            module_name: 'Authentication',
+            activity_description: `Blocked login for inactive/pending user "${pendingProfile.name}" (${pendingProfile.id}) via Google`,
+            record_id: pendingProfile.id,
+            status: 'BLOCKED',
+            userOverride: {
+              user_id: pendingProfile.id,
+              user_name: pendingProfile.name,
+              user_role: getAdminLevelLabel(pendingProfile.levelId, pendingProfile.role),
+            },
+          });
+        }
+
+        setCurrentUser(null);
+        setPendingApprovalUser(pendingProfile);
+        pageVisitRef.current = { tab: 'admin', enteredAtMs: Date.now() };
+        setActiveTabState('admin');
+        return {
+          success: false,
+          pendingActivation: true,
+          message:
+            'Akaun anda telah didaftarkan di Pengurusan ID Admin dan sedang menunggu pengaktifan oleh Super Admin.',
+        };
+      }
+
+      const nextSession = generateSessionId();
+      setSessionId(nextSession);
+      const { timestamp } = getMalaysiaTimestampParts();
+
+      const updatedUser: AdminUser = {
+        ...profile,
+        authUid: credUser.uid,
+        firebaseAuthSynced: true,
+        lastLoginAt: timestamp,
+        ...(profile.emel ? {} : googleEmail ? { emel: googleEmail } : {}),
+        ...(safePhoto ? { photoUrl: safePhoto } : {}),
+      };
+
+      if (updatedUser.id.toUpperCase() === 'AMAN') {
+        await setDoc(doc(db, 'admins', updatedUser.id), sanitizeData(updatedUser), { merge: true }).catch(() => {});
+        await syncAuthUserRuleDoc(credUser.uid, updatedUser).catch(() => {});
+      } else {
+        await setDoc(
+          doc(db, 'admins', updatedUser.id),
+          sanitizeData({
+            authUid: credUser.uid,
+            firebaseAuthSynced: true,
+            lastLoginAt: timestamp,
+            ...(updatedUser.emel ? { emel: updatedUser.emel } : {}),
+            ...(safePhoto && !profile.photoUrl ? { photoUrl: safePhoto } : {}),
+          }),
+          { merge: true }
+        ).catch(() => {});
+        await syncAuthUserRuleDoc(credUser.uid, updatedUser).catch(() => {});
+      }
+
+      setPendingApprovalUser(null);
+      setCurrentUser(updatedUser);
+      setAdminUsers((prev) => {
+        const exists = prev.some((u) => u.id.toUpperCase() === updatedUser.id.toUpperCase());
+        return exists
+          ? prev.map((u) => (u.id.toUpperCase() === updatedUser.id.toUpperCase() ? updatedUser : u))
+          : [...prev, updatedUser];
+      });
+
+      pageVisitRef.current = { tab: 'selamatDatang', enteredAtMs: Date.now() };
+      setActiveTabState('selamatDatang');
+
+      logActivity({
+        action_type: 'LOGIN',
+        module_name: 'Authentication',
+        activity_description: `User "${updatedUser.name}" (${updatedUser.id}) logged in via Google (${googleEmail || credUser.uid})`,
+        record_id: updatedUser.id,
+        status: 'SUCCESS',
+        userOverride: {
+          user_id: updatedUser.id,
+          user_name: updatedUser.name,
+          user_role: getAdminLevelLabel(updatedUser.levelId, updatedUser.role),
+        },
+      });
+
+      return { success: true };
+    } finally {
+      isGoogleLoginInProgressRef.current = false;
     }
+  };
 
-    setCurrentUser(updatedUser);
-    setAdminUsers((prev) => {
-      const exists = prev.some((u) => u.id.toUpperCase() === updatedUser.id.toUpperCase());
-      return exists
-        ? prev.map((u) => (u.id.toUpperCase() === updatedUser.id.toUpperCase() ? updatedUser : u))
-        : [...prev, updatedUser];
-    });
-
-    pageVisitRef.current = { tab: 'selamatDatang', enteredAtMs: Date.now() };
-    setActiveTabState('selamatDatang');
-
-    logActivity({
-      action_type: 'LOGIN',
-      module_name: 'Authentication',
-      activity_description: `${
-        resolved.isAutoProvisionedFromPegawai ? 'Auto-provisioned P/PB & logged in' : 'User'
-      } "${updatedUser.name}" (${updatedUser.id}) via Google (${googleEmail || credUser.uid})`,
-      record_id: updatedUser.id,
-      status: 'SUCCESS',
-      userOverride: {
-        user_id: updatedUser.id,
-        user_name: updatedUser.name,
-        user_role: getAdminLevelLabel(updatedUser.levelId, updatedUser.role),
-      },
-    });
-
-    return { success: true };
+  const recheckPendingApproval = async (): Promise<{ activated: boolean; message: string }> => {
+    if (!pendingApprovalUser || !auth.currentUser) {
+      return { activated: false, message: 'Tiada sesi menunggu pengaktifan ditemui.' };
+    }
+    try {
+      const snap = await getDoc(doc(db, 'admins', pendingApprovalUser.id));
+      if (!snap.exists()) {
+        await signOut(auth).catch(() => {});
+        setPendingApprovalUser(null);
+        setCurrentUser(null);
+        return {
+          activated: false,
+          message: 'Akaun anda tidak lagi ditemui dalam sistem. Sila hubungi Super Admin.',
+        };
+      }
+      const liveProfile = snap.data() as AdminUser;
+      if (liveProfile.isActive !== false) {
+        const { timestamp } = getMalaysiaTimestampParts();
+        const activatedUser: AdminUser = {
+          ...liveProfile,
+          authUid: auth.currentUser.uid,
+          firebaseAuthSynced: true,
+          lastLoginAt: timestamp,
+        };
+        await setDoc(
+          doc(db, 'admins', activatedUser.id),
+          sanitizeData({
+            authUid: auth.currentUser.uid,
+            firebaseAuthSynced: true,
+            lastLoginAt: timestamp,
+          }),
+          { merge: true }
+        ).catch(() => {});
+        await syncAuthUserRuleDoc(auth.currentUser.uid, activatedUser).catch(() => {});
+        setPendingApprovalUser(null);
+        setCurrentUser(activatedUser);
+        pageVisitRef.current = { tab: 'selamatDatang', enteredAtMs: Date.now() };
+        setActiveTabState('selamatDatang');
+        return { activated: true, message: 'Akaun anda telah diaktifkan!' };
+      }
+      setPendingApprovalUser(liveProfile);
+      return {
+        activated: false,
+        message: 'Akaun anda masih belum diaktifkan oleh Super Admin. Sila cuba lagi selepas pengaktifan.',
+      };
+    } catch {
+      return {
+        activated: false,
+        message: 'Tidak dapat menyemak status akaun buat masa ini. Sila cuba sebentar lagi.',
+      };
+    }
   };
 
   const logout = async () => {
@@ -2440,9 +2675,23 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         record_id: currentUser.id,
         status: 'SUCCESS',
       });
+    } else if (pendingApprovalUser) {
+      logActivity({
+        action_type: 'LOGOUT',
+        module_name: 'Authentication',
+        activity_description: `Pending user "${pendingApprovalUser.name}" (${pendingApprovalUser.id}) logged out while awaiting activation`,
+        record_id: pendingApprovalUser.id,
+        status: 'SUCCESS',
+        userOverride: {
+          user_id: pendingApprovalUser.id,
+          user_name: pendingApprovalUser.name,
+          user_role: getAdminLevelLabel(pendingApprovalUser.levelId, pendingApprovalUser.role),
+        },
+      });
     }
     await signOut(auth).catch(() => {});
     setCurrentUser(null);
+    setPendingApprovalUser(null);
     sessionStorage.removeItem(STORAGE_SESSION);
     setSessionId(generateSessionId());
     pageVisitRef.current = { tab: 'admin', enteredAtMs: Date.now() };
@@ -6636,12 +6885,14 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         resetToDefaultData,
         viewProgramDetail,
         currentUser,
+        pendingApprovalUser,
         firebaseUser,
         authReady,
         isSuperAdmin,
         adminUsers,
         login,
         loginWithGoogle,
+        recheckPendingApproval,
         logout,
         createAdminUser,
         updateAdminUser,

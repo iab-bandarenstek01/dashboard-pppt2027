@@ -1,24 +1,161 @@
 import React, { useState } from 'react';
 import { useProgramContext } from '../context/ProgramContext';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, Clock, LogOut, RefreshCw, ShieldAlert } from 'lucide-react';
 
 export const AdminLogin: React.FC = () => {
-  const { loginWithGoogle } = useProgramContext();
+  const {
+    loginWithGoogle,
+    pendingApprovalUser,
+    recheckPendingApproval,
+    logout,
+  } = useProgramContext();
   const [errorMessage, setErrorMessage] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
 
   const handleGoogleLogin = async () => {
     setErrorMessage('');
+    setStatusMessage('');
     setIsGoogleLoading(true);
     try {
       const result = await loginWithGoogle();
-      if (!result.success) {
+      if (!result.success && !result.pendingActivation) {
         setErrorMessage(result.message || 'Log masuk dengan Google gagal.');
       }
     } finally {
       setIsGoogleLoading(false);
     }
   };
+
+  const handleRecheck = async () => {
+    setErrorMessage('');
+    setStatusMessage('');
+    setIsCheckingStatus(true);
+    try {
+      const res = await recheckPendingApproval();
+      if (!res.activated) {
+        setStatusMessage(res.message);
+      }
+    } finally {
+      setIsCheckingStatus(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    setErrorMessage('');
+    setStatusMessage('');
+    await logout();
+  };
+
+  if (pendingApprovalUser) {
+    const isFirstTimePending = !pendingApprovalUser.lastLoginAt;
+    return (
+      <div className="max-w-md mx-auto my-12">
+        <div className="bg-white border border-amber-200 rounded-xl shadow-sm p-6 sm:p-8">
+          <div className="text-center mb-5">
+            <div
+              className={`w-12 h-12 rounded-full mx-auto mb-3 flex items-center justify-center border ${
+                isFirstTimePending
+                  ? 'bg-amber-50 border-amber-200 text-amber-600'
+                  : 'bg-rose-50 border-rose-200 text-rose-600'
+              }`}
+            >
+              {isFirstTimePending ? (
+                <Clock className="w-6 h-6" />
+              ) : (
+                <ShieldAlert className="w-6 h-6" />
+              )}
+            </div>
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 uppercase tracking-tight">
+              {isFirstTimePending
+                ? 'Menunggu Pengaktifan Akaun'
+                : 'Akaun Belum Diaktifkan'}
+            </h2>
+            <p className="text-xs sm:text-sm font-medium text-slate-600 mt-2 leading-relaxed">
+              {isFirstTimePending
+                ? 'Emel anda telah disahkan dalam rekod Pegawai dan ID anda telah didaftarkan di Pengurusan ID Admin. Sila tunggu Super Admin klik AKTIFKAN sebelum anda boleh log masuk ke dalam sistem.'
+                : 'Akaun anda buat masa ini tidak aktif. Sila tunggu Super Admin mengaktifkan semula akaun anda sebelum anda boleh log masuk ke dalam sistem.'}
+            </p>
+          </div>
+
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2 text-xs mb-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-slate-500 uppercase">Status</span>
+              <span
+                className={`px-2 py-0.5 rounded font-bold uppercase text-[10px] border ${
+                  isFirstTimePending
+                    ? 'bg-amber-100 text-amber-800 border-amber-300'
+                    : 'bg-rose-100 text-rose-800 border-rose-300'
+                }`}
+              >
+                {isFirstTimePending ? 'Menunggu Pengaktifan Admin' : 'Tidak Aktif'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-2">
+              <span className="font-semibold text-slate-500 uppercase">ID Pengguna</span>
+              <span className="font-mono font-bold text-slate-900">{pendingApprovalUser.id}</span>
+            </div>
+            <div className="flex items-start justify-between gap-2 border-t border-slate-200 pt-2">
+              <span className="font-semibold text-slate-500 uppercase shrink-0">Nama</span>
+              <span className="font-bold text-slate-900 text-right">{pendingApprovalUser.name}</span>
+            </div>
+            {pendingApprovalUser.emel && (
+              <div className="flex items-start justify-between gap-2 border-t border-slate-200 pt-2">
+                <span className="font-semibold text-slate-500 uppercase shrink-0">Emel</span>
+                <span className="font-medium text-slate-800 text-right break-all">
+                  {pendingApprovalUser.emel}
+                </span>
+              </div>
+            )}
+            {pendingApprovalUser.pusat && (
+              <div className="flex items-start justify-between gap-2 border-t border-slate-200 pt-2">
+                <span className="font-semibold text-slate-500 uppercase shrink-0">Pusat</span>
+                <span className="font-medium text-slate-800 text-right">
+                  {pendingApprovalUser.pusat}
+                </span>
+              </div>
+            )}
+            {pendingApprovalUser.jabatan && (
+              <div className="flex items-start justify-between gap-2 border-t border-slate-200 pt-2">
+                <span className="font-semibold text-slate-500 uppercase shrink-0">Jabatan</span>
+                <span className="font-medium text-slate-800 text-right">
+                  {pendingApprovalUser.jabatan}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {statusMessage && (
+            <div className="mb-4 p-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+              <span>{statusMessage}</span>
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row items-stretch gap-2.5">
+            <button
+              type="button"
+              disabled={isCheckingStatus}
+              onClick={handleRecheck}
+              className="flex-1 py-2.5 px-4 text-xs sm:text-sm font-bold text-slate-800 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-4 h-4 ${isCheckingStatus ? 'animate-spin' : ''}`} />
+              <span>{isCheckingStatus ? 'Menyemak...' : 'Semak Status'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex-1 py-2.5 px-4 text-xs sm:text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 active:scale-[0.99] rounded-lg transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Log Keluar</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-md mx-auto my-12">
