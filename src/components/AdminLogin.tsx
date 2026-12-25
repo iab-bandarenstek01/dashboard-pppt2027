@@ -8,6 +8,7 @@ export const AdminLogin: React.FC = () => {
     pendingApprovalUser,
     recheckPendingApproval,
     logout,
+    showLogoutForAllUsers,
   } = useProgramContext();
   const [errorMessage, setErrorMessage] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
@@ -143,14 +144,16 @@ export const AdminLogin: React.FC = () => {
               <RefreshCw className={`w-4 h-4 ${isCheckingStatus ? 'animate-spin' : ''}`} />
               <span>{isCheckingStatus ? 'Menyemak...' : 'Semak Status'}</span>
             </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex-1 py-2.5 px-4 text-xs sm:text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 active:scale-[0.99] rounded-lg transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Log Keluar</span>
-            </button>
+            {showLogoutForAllUsers && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex-1 py-2.5 px-4 text-xs sm:text-sm font-bold text-white bg-rose-600 hover:bg-rose-700 active:scale-[0.99] rounded-lg transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Log Keluar</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

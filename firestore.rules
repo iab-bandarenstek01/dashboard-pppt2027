@@ -268,9 +268,12 @@ service cloud.firestore {
         ? data.keys().hasOnly([
             'klusterList', 'klusterMap', 'pusatList', 'jabatanMap',
             'sumberKewanganList', 'statusProgramList', 'jenisProgramList', 'jawatanList',
-            'budgetRates', 'monitoringSettings'
+            'budgetRates', 'monitoringSettings',
+            'levelDefaultPageAccess', 'showLogoutForAllUsers'
           ])
           && (!('jenisProgramList' in data) || (data.jenisProgramList is list && data.jenisProgramList.size() <= 200))
+          && (!('levelDefaultPageAccess' in data) || data.levelDefaultPageAccess is map)
+          && (!('showLogoutForAllUsers' in data) || data.showLogoutForAllUsers is bool)
         : (docId == 'peruntukan_fasa' && data.keys().hasOnly(['list']) && data.list is list && data.list.size() <= 100);
     }
 

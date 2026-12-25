@@ -16,6 +16,7 @@ interface PusatJabatanChatSectionProps {
   mode: 'pusat' | 'jabatan';
   isExpanded: boolean;
   onToggleExpand: () => void;
+  hideCollapseToggle?: boolean;
   sectionNumber?: string;
   title: string;
   subtitle?: string;
@@ -61,6 +62,7 @@ export const PusatJabatanChatSection: React.FC<PusatJabatanChatSectionProps> = (
   mode,
   isExpanded,
   onToggleExpand,
+  hideCollapseToggle = false,
   sectionNumber,
   title,
   subtitle,
@@ -157,38 +159,64 @@ export const PusatJabatanChatSection: React.FC<PusatJabatanChatSectionProps> = (
 
   return (
     <section className={`bg-white border ${accentBorder} rounded-2xl shadow-xs overflow-hidden`}>
-      {/* Clickable Section Header */}
-      <button
-        type="button"
-        onClick={onToggleExpand}
-        className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-      >
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider">
-            <span className={`inline-flex items-center gap-1.5 ${accentText}`}>
-              <Lock className="w-3.5 h-3.5" />
-              <span>
-                {sectionNumber ? `${sectionNumber} ` : ''}Saluran Sulit · Ketua Pusat &amp; Ketua Jabatan Sahaja
+      {/* Section Header */}
+      {hideCollapseToggle ? (
+        <div className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider">
+              <span className={`inline-flex items-center gap-1.5 ${accentText}`}>
+                <Lock className="w-3.5 h-3.5" />
+                <span>
+                  {sectionNumber ? `${sectionNumber} ` : ''}Saluran Sulit · Ketua Pusat &amp; Ketua Jabatan Sahaja
+                </span>
               </span>
+            </div>
+            <h3 className="text-base font-bold text-slate-900 mt-1 flex items-center gap-2">
+              <MessageSquare className={`w-4 h-4 shrink-0 ${accentText}`} />
+              <span className="truncate">{title}</span>
+            </h3>
+            {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+            <span className="text-xs font-bold text-slate-600 tabular-nums">
+              {messages.length} Mesej
             </span>
           </div>
-          <h3 className="text-base font-bold text-slate-900 mt-1 flex items-center gap-2">
-            <MessageSquare className={`w-4 h-4 shrink-0 ${accentText}`} />
-            <span className="truncate">{title}</span>
-          </h3>
-          {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
         </div>
+      ) : (
+        <button
+          type="button"
+          onClick={onToggleExpand}
+          className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider">
+              <span className={`inline-flex items-center gap-1.5 ${accentText}`}>
+                <Lock className="w-3.5 h-3.5" />
+                <span>
+                  {sectionNumber ? `${sectionNumber} ` : ''}Saluran Sulit · Ketua Pusat &amp; Ketua Jabatan Sahaja
+                </span>
+              </span>
+            </div>
+            <h3 className="text-base font-bold text-slate-900 mt-1 flex items-center gap-2">
+              <MessageSquare className={`w-4 h-4 shrink-0 ${accentText}`} />
+              <span className="truncate">{title}</span>
+            </h3>
+            {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
+          </div>
 
-        <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-          <span className="text-xs font-bold text-slate-600 tabular-nums">
-            {messages.length} Mesej
-          </span>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg whitespace-nowrap">
-            <span>{isExpanded ? 'Sembunyi' : 'Papar'}</span>
-            {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </span>
-        </div>
-      </button>
+          <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+            <span className="text-xs font-bold text-slate-600 tabular-nums">
+              {messages.length} Mesej
+            </span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg whitespace-nowrap">
+              <span>{isExpanded ? 'Sembunyi' : 'Papar'}</span>
+              {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </span>
+          </div>
+        </button>
+      )}
 
       {/* Collapsible Chat Body */}
       {isExpanded && (

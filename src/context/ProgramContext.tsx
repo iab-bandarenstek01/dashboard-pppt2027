@@ -27,6 +27,9 @@ import {
   PullbackSourceType,
   MessageTopik,
   getAdminLevelLabel,
+  LevelDefaultPageAccessMap,
+  BUILTIN_LEVEL_DEFAULT_PAGE_ACCESS,
+  SYSTEM_PAGE_OPTIONS,
 } from '../types/program';
 import {
   getMalaysiaTimestampParts,
@@ -185,6 +188,15 @@ interface ProgramContextType {
   getAuthorizedPusatList: () => string[];
   getAuthorizedJabatanList: () => string[];
   filterScope: FilterScope;
+  levelDefaultPageAccess: LevelDefaultPageAccessMap;
+  getDefaultPageAccessForLevel: (levelId: AdminLevelId) => Record<string, AccessMode>;
+  updateLevelDefaultPageAccess: (
+    levelId: AdminLevelId,
+    pageAccess: Record<string, AccessMode>,
+    syncExistingUsers?: boolean
+  ) => Promise<{ success: boolean; updatedUsersCount?: number; message?: string }>;
+  showLogoutForAllUsers: boolean;
+  updateShowLogoutForAllUsers: (show: boolean) => { success: boolean; message?: string };
 
   // Master Data
   klusterList: string[];
@@ -374,6 +386,8 @@ const STORAGE_MONITORING_SETTINGS = 'pppt_dashboard_monitoring_settings_v1';
 const STORAGE_JABATAN_ALLOCATIONS = 'pppt_dashboard_jabatan_allocations_v1';
 const STORAGE_JABATAN_PULLBACKS = 'pppt_dashboard_jabatan_pullbacks_v1';
 const STORAGE_PUSAT_JABATAN_MESSAGES = 'pppt_dashboard_pusat_jabatan_messages_v1';
+const STORAGE_LEVEL_DEFAULT_PAGE_ACCESS = 'pppt_dashboard_level_default_pages_v1';
+const STORAGE_SHOW_LOGOUT_ALL_USERS = 'pppt_dashboard_show_logout_all_users_v1';
 
 export const DEFAULT_MONITORING_SETTINGS: MonitoringSettings = {
   masterEnabled: true,
@@ -737,6 +751,75 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
       localStorage.setItem(STORAGE_MONITORING_SETTINGS, JSON.stringify(monitoringSettings));
     } catch {}
   }, [monitoringSettings]);
+
+  const VALID_PAGE_KEYS = useMemo(
+    () => new Set<string>(SYSTEM_PAGE_OPTIONS.map((p) => p.key)),
+    []
+  );
+
+  const sanitizePageAccessRecord = (raw: any): Record<string, AccessMode> => {
+    const out: Record<string, AccessMode> = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.entries(raw).forEach(([k, v]) => {
+      const upperKey = k.trim().toUpperCase();
+      if (VALID_PAGE_KEYS.has(upperKey)) {
+        out[upperKey] = v === 'edit' ? 'edit' : 'view';
+      }
+    });
+    return out;
+  };
+
+  const normalizeLevelDefaultPageAccessMap = (raw: any): LevelDefaultPageAccessMap => {
+    const merged: LevelDefaultPageAccessMap = {
+      SUPER_ADMIN: { ...BUILTIN_LEVEL_DEFAULT_PAGE_ACCESS.SUPER_ADMIN },
+      KETUA_PUSAT: { ...BUILTIN_LEVEL_DEFAULT_PAGE_ACCESS.KETUA_PUSAT },
+      KETUA_JABATAN: { ...BUILTIN_LEVEL_DEFAULT_PAGE_ACCESS.KETUA_JABATAN },
+      PENGARAH: { ...BUILTIN_LEVEL_DEFAULT_PAGE_ACCESS.PENGARAH },
+      TPP_TPL: { ...BUILTIN_LEVEL_DEFAULT_PAGE_ACCESS.TPP_TPL },
+      P_PB: { ...BUILTIN_LEVEL_DEFAULT_PAGE_ACCESS.P_PB },
+      URUS_SETIA: { ...BUILTIN_LEVEL_DEFAULT_PAGE_ACCESS.URUS_SETIA },
+    };
+    if (raw && typeof raw === 'object') {
+      (
+        ['KETUA_PUSAT', 'KETUA_JABATAN', 'PENGARAH', 'TPP_TPL', 'P_PB', 'URUS_SETIA'] as AdminLevelId[]
+      ).forEach((lvl) => {
+        if (raw[lvl] && typeof raw[lvl] === 'object') {
+          merged[lvl] = sanitizePageAccessRecord(raw[lvl]);
+        }
+      });
+    }
+    return merged;
+  };
+
+  const [levelDefaultPageAccess, setLevelDefaultPageAccess] = useState<LevelDefaultPageAccessMap>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_LEVEL_DEFAULT_PAGE_ACCESS);
+      if (saved) {
+        return normalizeLevelDefaultPageAccessMap(JSON.parse(saved));
+      }
+    } catch {}
+    return normalizeLevelDefaultPageAccessMap(null);
+  });
+  const levelDefaultPageAccessRef = useRef<LevelDefaultPageAccessMap>(levelDefaultPageAccess);
+  useEffect(() => {
+    levelDefaultPageAccessRef.current = levelDefaultPageAccess;
+    try {
+      localStorage.setItem(STORAGE_LEVEL_DEFAULT_PAGE_ACCESS, JSON.stringify(levelDefaultPageAccess));
+    } catch {}
+  }, [levelDefaultPageAccess]);
+
+  const [showLogoutForAllUsers, setShowLogoutForAllUsers] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_SHOW_LOGOUT_ALL_USERS);
+      if (saved !== null) return JSON.parse(saved) !== false;
+    } catch {}
+    return true;
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_SHOW_LOGOUT_ALL_USERS, JSON.stringify(showLogoutForAllUsers));
+    } catch {}
+  }, [showLogoutForAllUsers]);
 
   // 4. Master Data state
   const [klusterList, setKlusterList] = useState<string[]>(() => {
@@ -1244,6 +1327,14 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
                   ...data.monitoringSettings,
                 });
               }
+              if (data?.levelDefaultPageAccess) {
+                setLevelDefaultPageAccess(
+                  normalizeLevelDefaultPageAccessMap(data.levelDefaultPageAccess)
+                );
+              }
+              if (typeof data?.showLogoutForAllUsers === 'boolean') {
+                setShowLogoutForAllUsers(data.showLogoutForAllUsers);
+              }
             }
             isInitialSyncDone.current = true;
           },
@@ -1703,6 +1794,8 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
     jawatanList: string[];
     budgetRates: BudgetRatesConfig;
     monitoringSettings: MonitoringSettings;
+    levelDefaultPageAccess: LevelDefaultPageAccessMap;
+    showLogoutForAllUsers: boolean;
   }>) => {
     try {
       const docRef = doc(db, 'master_data', 'settings');
@@ -1710,6 +1803,41 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } catch (err) {
       handleFirestoreError(err, { operation: OperationType.UPDATE, path: 'master_data/settings' });
     }
+  };
+
+  const getDefaultPageAccessForLevel = useCallback(
+    (levelId: AdminLevelId): Record<string, AccessMode> => {
+      if (levelId === 'SUPER_ADMIN') {
+        return { ...BUILTIN_LEVEL_DEFAULT_PAGE_ACCESS.SUPER_ADMIN };
+      }
+      const configured = levelDefaultPageAccessRef.current?.[levelId];
+      if (configured) {
+        return { ...configured };
+      }
+      return { ...(BUILTIN_LEVEL_DEFAULT_PAGE_ACCESS[levelId] || {}) };
+    },
+    []
+  );
+
+  const updateShowLogoutForAllUsers = (show: boolean): { success: boolean; message?: string } => {
+    if (!currentUser || (currentUser.role !== 'SUPER_ADMIN' && currentUser.levelId !== 'SUPER_ADMIN')) {
+      return { success: false, message: 'Hanya Super Admin dibenarkan mengubah tetapan butang Log Keluar.' };
+    }
+    setShowLogoutForAllUsers(show);
+    syncMasterDataToFirestore({ showLogoutForAllUsers: show });
+    logActivity({
+      action_type: 'ADMIN_ACTION',
+      module_name: 'Portal Admin',
+      activity_description: `Set Log Keluar button visibility for all users to "${show ? 'PAPAR' : 'HIDE'}"`,
+      record_id: 'SHOW_LOGOUT_ALL_USERS',
+      status: 'SUCCESS',
+    });
+    return {
+      success: true,
+      message: show
+        ? 'Butang Log Keluar kini DIPAPARKAN untuk semua pengguna.'
+        : 'Butang Log Keluar kini DISEMBUNYIKAN untuk semua pengguna lain (Super Admin sahaja).',
+    };
   };
 
   // Super Admin Cost-Control Settings Updater
@@ -2131,6 +2259,7 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const cleanPegPusat =
           rawPegPusat && rawPegPusat.toUpperCase() !== 'TIDAK BERKENAAN' ? rawPegPusat : '';
 
+        const defaultPpbPageAccess = getDefaultPageAccessForLevel('P_PB');
         const autoUser: AdminUser = {
           id: pegId,
           authUid: fbUser.uid,
@@ -2142,11 +2271,8 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
           jabatan: hasSpecificJabatan ? rawPegJabatan : '',
           allowedJabatans: hasSpecificJabatan ? [rawPegJabatan] : [],
           jabatanAccess: hasSpecificJabatan ? { [rawPegJabatan]: 'view' } : {},
-          allowedPages: ['PERINCIAN PROGRAM', 'PEGAWAI'],
-          pageAccess: {
-            'PERINCIAN PROGRAM': 'edit',
-            PEGAWAI: 'edit',
-          },
+          allowedPages: Object.keys(defaultPpbPageAccess),
+          pageAccess: defaultPpbPageAccess,
           emel: emailLower,
           ...(matchedPeg.noHp ? { noHp: matchedPeg.noHp } : {}),
           ...(matchedPeg.photoUrl && matchedPeg.photoUrl.length <= 350000
@@ -3612,6 +3738,72 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
 
     return { success: true };
+  };
+
+  const updateLevelDefaultPageAccess = async (
+    levelId: AdminLevelId,
+    pageAccess: Record<string, AccessMode>,
+    syncExistingUsers = false
+  ): Promise<{ success: boolean; updatedUsersCount?: number; message?: string }> => {
+    if (!currentUser || !isSuperAdmin) {
+      return {
+        success: false,
+        message: 'Hanya Super Admin dibenarkan mengemaskini Tetapan Level ID Pengguna.',
+      };
+    }
+    if (levelId === 'SUPER_ADMIN') {
+      return {
+        success: false,
+        message: 'Super Admin sentiasa mempunyai akses View & Edit penuh untuk semua halaman.',
+      };
+    }
+
+    const sanitized = sanitizePageAccessRecord(pageAccess);
+    const nextMap: LevelDefaultPageAccessMap = {
+      ...levelDefaultPageAccessRef.current,
+      [levelId]: sanitized,
+    };
+
+    setLevelDefaultPageAccess(nextMap);
+    levelDefaultPageAccessRef.current = nextMap;
+    await syncMasterDataToFirestore({ levelDefaultPageAccess: nextMap });
+
+    let updatedUsersCount = 0;
+    if (syncExistingUsers) {
+      const targetUsers = adminUsers.filter((u) => {
+        const isSuper = u.role === 'SUPER_ADMIN' || u.levelId === 'SUPER_ADMIN' || u.id.toUpperCase() === 'AMAN';
+        if (isSuper) return false;
+        const resolvedLvl = u.levelId || 'URUS_SETIA';
+        return resolvedLvl === levelId;
+      });
+
+      const allowedPages = Object.keys(sanitized);
+      for (const u of targetUsers) {
+        const res = await updateAdminUser(u.id, {
+          pageAccess: sanitized,
+          allowedPages,
+        });
+        if (res.success) {
+          updatedUsersCount++;
+        }
+      }
+    }
+
+    logActivity({
+      action_type: 'ADMIN_ACTION',
+      module_name: 'Portal Admin',
+      activity_description: `Updated default page permissions for Level ID "${getAdminLevelLabel(levelId)}" (${Object.keys(sanitized).length} modul)${syncExistingUsers ? ` & synced ${updatedUsersCount} user(s)` : ''}`,
+      record_id: levelId,
+      status: 'SUCCESS',
+    });
+
+    return {
+      success: true,
+      updatedUsersCount,
+      message: syncExistingUsers
+        ? `Tetapan lalai bagi Level "${getAdminLevelLabel(levelId)}" disimpan (${Object.keys(sanitized).length} modul) dan ${updatedUsersCount} akaun sedia ada turut dikemaskini.`
+        : `Tetapan lalai bagi Level "${getAdminLevelLabel(levelId)}" berjaya disimpan (${Object.keys(sanitized).length} modul).`,
+    };
   };
 
   const toggleAdminUserActive = (userId: string): { success: boolean; message?: string } => {
@@ -7032,6 +7224,11 @@ export const ProgramProvider: React.FC<{ children: React.ReactNode }> = ({ child
         getAuthorizedPusatList,
         getAuthorizedJabatanList,
         filterScope,
+        levelDefaultPageAccess,
+        getDefaultPageAccessForLevel,
+        updateLevelDefaultPageAccess,
+        showLogoutForAllUsers,
+        updateShowLogoutForAllUsers,
         klusterList,
         klusterMap,
         getKlusterForPusat,

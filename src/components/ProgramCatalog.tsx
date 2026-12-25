@@ -231,6 +231,59 @@ export const ProgramCatalog: React.FC = () => {
     officerContext.ownJabatansUpper,
   ]);
 
+  const accessibleAllProgramsCount = useMemo(() => {
+    if (!currentUser) return 0;
+
+    if (
+      isSuperAdmin ||
+      currentUser.levelId === 'PENGARAH' ||
+      currentUser.levelId === 'TPP_TPL'
+    ) {
+      return uniqueAllPrograms.length;
+    }
+
+    const allowed =
+      currentUser.levelId === 'KETUA_PUSAT'
+        ? Array.from(new Set([...authorizedJabatans, ...filterScope.allowedJabatans]))
+        : authorizedJabatans;
+
+    const isStaffOnlyScope =
+      currentUser.levelId === 'P_PB' || currentUser.levelId === 'URUS_SETIA';
+
+    return uniqueAllPrograms.filter((prog) => {
+      if (!isStaffOnlyScope) {
+        if (
+          currentUser.levelId === 'KETUA_PUSAT' &&
+          prog.pusat &&
+          filterScope.allowedPusats.includes(prog.pusat)
+        ) {
+          return true;
+        }
+        if (prog.jabatan && allowed.includes(prog.jabatan)) {
+          return true;
+        }
+      }
+
+      const roles = getAssignedRolesForProgram(prog);
+      if (roles.length === 0) return false;
+
+      if (officerContext.ownJabatansUpper.size > 0) {
+        const progJabUpper = (prog.jabatan || '').trim().toUpperCase();
+        return officerContext.ownJabatansUpper.has(progJabUpper);
+      }
+
+      return true;
+    }).length;
+  }, [
+    uniqueAllPrograms,
+    currentUser,
+    isSuperAdmin,
+    authorizedJabatans,
+    filterScope,
+    getAssignedRolesForProgram,
+    officerContext.ownJabatansUpper,
+  ]);
+
   const sortByStatusOption = useMemo(() => {
     return (list: ProgramItem[]) => {
       const copy = [...list];
@@ -551,7 +604,12 @@ export const ProgramCatalog: React.FC = () => {
   return (
     <div>
       {/* 1. Filter by Pusat, Jabatan, Jenis Program, Pengurus, Pengurus Bersama, Negeri, Sumber Kewangan, Tahun, Bulan, Status */}
-      <FilterBar showTahunBulan={true} showStatusFilter={true} />
+      <FilterBar
+        showTahunBulan={true}
+        showStatusFilter={true}
+        filteredCount={accessiblePrograms.length}
+        totalCount={accessiblePrograms.length === 0 ? 0 : accessibleAllProgramsCount}
+      />
 
       {/* Maklumat Skop Akses jika pengguna log masuk dan ada penapisan jabatan/pegawai */}
       {currentUser &&

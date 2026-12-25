@@ -26,8 +26,6 @@ import {
   Wallet,
   AlertTriangle,
   History,
-  ChevronDown,
-  ChevronUp,
 } from 'lucide-react';
 import { PusatJabatanChatSection } from './PusatJabatanChatSection';
 import { DashboardJabatanSection } from './DashboardJabatanSection';
@@ -140,24 +138,37 @@ export const JabatanPage: React.FC = () => {
   const [chatTopik, setChatTopik] = useState<MessageTopik>('BAKI');
   const [chatText, setChatText] = useState<string>('');
 
-  // By default show Section 1 (1. Nama Jabatan) and Section 2 (2. Ringkasan Statistik Jabatan)
-  const [expandedSections, setExpandedSections] = useState<{
-    statistikJabatan: boolean;
-    dashboardJabatan: boolean;
-    kewangan: boolean;
-    chat: boolean;
-    s3: boolean;
-  }>({
-    statistikJabatan: true,
-    dashboardJabatan: false,
-    kewangan: false,
-    chat: false,
-    s3: false,
-  });
+  type JabatanSectionKey =
+    | 'statistikJabatan'
+    | 'dashboardJabatan'
+    | 'kewangan'
+    | 'chat'
+    | 's3';
 
-  const toggleSection = (key: keyof typeof expandedSections) => {
-    setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
+  // By default paparkan dahulu bahagian Ringkasan Statistik Jabatan
+  const [activeSection, setActiveSection] = useState<JabatanSectionKey>('statistikJabatan');
+
+  const jabatanSectionOptions = useMemo(() => {
+    const list: Array<{ key: JabatanSectionKey; label: string }> = [
+      { key: 'statistikJabatan', label: '2. Ringkasan Statistik Jabatan' },
+      { key: 'dashboardJabatan', label: '3. Dashboard Jabatan · Prestasi, Kewangan & Kalendar' },
+      { key: 'kewangan', label: '4. Kewangan Jabatan · Pecahan Objek Sebagai (OS)' },
+    ];
+    if (canUsePusatJabatanChat) {
+      list.push({
+        key: 'chat',
+        label: '5. Saluran Sulit · Komunikasi Baki, Penarikan & Pemulangan dengan Ketua Pusat',
+      });
+    }
+    list.push({
+      key: 's3',
+      label: `${canUsePusatJabatanChat ? '6.' : '5.'} Visualisasi & Infografik Pegawai`,
+    });
+    return list;
+  }, [canUsePusatJabatanChat]);
+
+  const resolvedActiveSection: JabatanSectionKey =
+    activeSection === 'chat' && !canUsePusatJabatanChat ? 'statistikJabatan' : activeSection;
 
   useEffect(() => {
     if (authorizedJabatanList.length === 0) {
@@ -689,14 +700,44 @@ export const JabatanPage: React.FC = () => {
       </section>
 
       {/* ================================================================= */}
+      {/* DROPDOWN PILIHAN BAHAGIAN PAPARAN PAGE JABATAN                    */}
+      {/* ================================================================= */}
+      <section className="bg-white border border-slate-200 rounded-2xl px-5 py-4 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <label
+              htmlFor="jabatan-section-select"
+              className="block text-[11px] font-bold uppercase tracking-wider text-teal-700"
+            >
+              Pilihan Paparan Bahagian (Page Jabatan)
+            </label>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Pilih bahagian daripada menu dropdown untuk dipaparkan.
+            </p>
+          </div>
+          <div className="w-full sm:w-auto sm:min-w-[360px] lg:min-w-[440px]">
+            <select
+              id="jabatan-section-select"
+              value={resolvedActiveSection}
+              onChange={(e) => setActiveSection(e.target.value as JabatanSectionKey)}
+              className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-bold text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 cursor-pointer"
+            >
+              {jabatanSectionOptions.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      {/* ================================================================= */}
       {/* 2. RINGKASAN STATISTIK JABATAN                                    */}
       {/* ================================================================= */}
+      {resolvedActiveSection === 'statistikJabatan' && (
       <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-        <button
-          type="button"
-          onClick={() => toggleSection('statistikJabatan')}
-          className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-        >
+        <div className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-teal-700">
               2. Ringkasan Statistik Jabatan
@@ -712,18 +753,9 @@ export const JabatanPage: React.FC = () => {
             <span className="text-xs font-bold text-slate-600 tabular-nums">
               {jabatanOfficers.length} Pegawai · {jabatanStatusKpis.total} Program
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg whitespace-nowrap">
-              <span>{expandedSections.statistikJabatan ? 'Sembunyi' : 'Papar'}</span>
-              {expandedSections.statistikJabatan ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
-              )}
-            </span>
           </div>
-        </button>
+        </div>
 
-        {expandedSections.statistikJabatan && (
           <div className="px-6 pb-6 pt-4 border-t border-slate-100 space-y-5">
             {/* Kumpulan 1: Pegawai (Hijau) */}
             <div className="space-y-2">
@@ -935,34 +967,34 @@ export const JabatanPage: React.FC = () => {
               rows={jabatanKewanganCatalogRows}
             />
           </div>
-        )}
       </section>
+      )}
 
       {/* ================================================================= */}
       {/* 3. DASHBOARD JABATAN                                              */}
       {/* ================================================================= */}
-      <DashboardJabatanSection
-        selectedJabatan={selectedJabatan}
-        filterTahun={filterTahun}
-        jabatanPrograms={jabatanPrograms}
-        allJabatanPrograms={allJabatanPrograms}
-        jabatanOfficers={jabatanOfficers}
-        allPegawaiList={pegawaiList}
-        isExpanded={expandedSections.dashboardJabatan}
-        onToggleExpand={() => toggleSection('dashboardJabatan')}
-        onViewProgram={viewProgramDetail}
-        onDrillDown={(title, subtitle, items) => setDrillModal({ title, subtitle, items })}
-      />
+      {resolvedActiveSection === 'dashboardJabatan' && (
+        <DashboardJabatanSection
+          selectedJabatan={selectedJabatan}
+          filterTahun={filterTahun}
+          jabatanPrograms={jabatanPrograms}
+          allJabatanPrograms={allJabatanPrograms}
+          jabatanOfficers={jabatanOfficers}
+          allPegawaiList={pegawaiList}
+          isExpanded={true}
+          onToggleExpand={() => {}}
+          hideCollapseToggle={true}
+          onViewProgram={viewProgramDetail}
+          onDrillDown={(title, subtitle, items) => setDrillModal({ title, subtitle, items })}
+        />
+      )}
 
       {/* ================================================================= */}
       {/* KEWANGAN JABATAN (PECAHAN OS & PULANGKAN BAKI)                   */}
       {/* ================================================================= */}
+      {resolvedActiveSection === 'kewangan' && (
       <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-        <button
-          type="button"
-          onClick={() => toggleSection('kewangan')}
-          className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-        >
+        <div className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-teal-700">
               4. Kewangan Jabatan · Pecahan Objek Sebagai (OS)
@@ -982,14 +1014,9 @@ export const JabatanPage: React.FC = () => {
                 {formatRMWithPrefix(jabatanSummary.jumlahBakiTerkini.total)}
               </span>
             </div>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg whitespace-nowrap">
-              <span>{expandedSections.kewangan ? 'Sembunyi' : 'Papar'}</span>
-              {expandedSections.kewangan ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </span>
           </div>
-        </button>
+        </div>
 
-        {expandedSections.kewangan && (
           <div className="px-6 pb-6 pt-4 border-t border-slate-100 space-y-5">
             {activeOsList.length === 0 && (
               <div className="px-3.5 py-2.5 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-xl">
@@ -1264,18 +1291,19 @@ export const JabatanPage: React.FC = () => {
               </div>
             </div>
           </div>
-        )}
       </section>
+      )}
 
       {/* ================================================================= */}
       {/* KOMUNIKASI EKSLUSIF KETUA JABATAN & KETUA PUSAT                   */}
       {/* ================================================================= */}
-      {canUsePusatJabatanChat && (
+      {canUsePusatJabatanChat && resolvedActiveSection === 'chat' && (
         <PusatJabatanChatSection
           mode="jabatan"
           sectionNumber="5."
-          isExpanded={expandedSections.chat}
-          onToggleExpand={() => toggleSection('chat')}
+          isExpanded={true}
+          onToggleExpand={() => {}}
+          hideCollapseToggle={true}
           title={`Komunikasi Baki, Penarikan & Pemulangan dengan Ketua Pusat (${parentPusat})`}
           subtitle={`Saluran rasmi antara Ketua Jabatan ${selectedJabatan || '-'} dan Ketua Pusat ${parentPusat}.`}
           messages={jabatanMessages}
@@ -1295,12 +1323,9 @@ export const JabatanPage: React.FC = () => {
       {/* ================================================================= */}
       {/* VISUALISASI DAN INFOGRAFIK SETIAP PEGAWAI                         */}
       {/* ================================================================= */}
+      {resolvedActiveSection === 's3' && (
       <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-        <button
-          type="button"
-          onClick={() => toggleSection('s3')}
-          className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-        >
+        <div className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
               {canUsePusatJabatanChat ? '6.' : '5.'} Visualisasi &amp; Infografik Pegawai
@@ -1309,13 +1334,8 @@ export const JabatanPage: React.FC = () => {
               Kad Infografik Prestasi &amp; Beban Tugas Setiap Pegawai
             </h3>
           </div>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg whitespace-nowrap self-end sm:self-center">
-            <span>{expandedSections.s3 ? 'Sembunyi' : 'Papar'}</span>
-            {expandedSections.s3 ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </span>
-        </button>
+        </div>
 
-        {expandedSections.s3 && (
           <div className="px-6 pb-6 pt-4 border-t border-slate-100">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {officerMetricsList.map((m) => {
@@ -1419,8 +1439,8 @@ export const JabatanPage: React.FC = () => {
             })}
             </div>
           </div>
-        )}
       </section>
+      )}
 
 
 

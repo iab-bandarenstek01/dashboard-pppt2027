@@ -3,7 +3,17 @@ import { useProgramContext } from '../context/ProgramContext';
 import { AdminLogin } from './AdminLogin';
 import { FilterBar } from './FilterBar';
 import { getStatusConfig, formatRM } from '../utils/formatters';
-import { AdminLevelId, AccessMode, ADMIN_LEVEL_OPTIONS, getAdminLevelLabel, AdminUser, Pegawai, ProgramItem } from '../types/program';
+import {
+  AdminLevelId,
+  AccessMode,
+  ADMIN_LEVEL_OPTIONS,
+  SYSTEM_PAGE_OPTIONS,
+  BUILTIN_LEVEL_DEFAULT_PAGE_ACCESS,
+  getAdminLevelLabel,
+  AdminUser,
+  Pegawai,
+  ProgramItem,
+} from '../types/program';
 import * as XLSX from 'xlsx';
 import {
   ShieldCheck,
@@ -49,6 +59,9 @@ import {
   ChevronDown,
   ChevronUp,
   Tag,
+  Eye,
+  EyeOff,
+  Save,
 } from 'lucide-react';
 
 export const AdminPage: React.FC = () => {
@@ -66,7 +79,6 @@ export const AdminPage: React.FC = () => {
     deleteMultiplePrograms,
     importPrograms,
     adminUsers,
-    createAdminUser,
     updateAdminUser,
     toggleAdminUserActive,
     deleteAdminUser,
@@ -74,6 +86,11 @@ export const AdminPage: React.FC = () => {
     resetUserPassword,
     syncAdminUsersToFirebaseAuth,
     syncAdminEmailsFromPegawai,
+    levelDefaultPageAccess,
+    getDefaultPageAccessForLevel,
+    updateLevelDefaultPageAccess,
+    showLogoutForAllUsers,
+    updateShowLogoutForAllUsers,
     logActivity,
     getPageAccessMode,
     canEditPage,
@@ -128,7 +145,7 @@ export const AdminPage: React.FC = () => {
   // Active sub-tab inside Admin portal
   const [adminTab, setAdminTab] = useState<'programs' | 'master'>('programs');
   const [isSyncingAuth, setIsSyncingAuth] = useState<boolean>(false);
-  const [isRegisterAdminOpen, setIsRegisterAdminOpen] = useState<boolean>(false);
+  const [isLevelSettingsOpen, setIsLevelSettingsOpen] = useState<boolean>(false);
   const [isAdminListOpen, setIsAdminListOpen] = useState<boolean>(true);
 
   // Master Data active subcategory (Kluster IAB placed before 4. Pusat)
@@ -190,20 +207,12 @@ export const AdminPage: React.FC = () => {
   const [programSortKey, setProgramSortKey] = useState<'pusat' | 'jabatan' | 'kodProgram' | 'namaProgram' | 'statusProgram' | null>(null);
   const [programSortDirection, setProgramSortDirection] = useState<'asc' | 'desc'>('asc');
 
-  // Form states for creating new admin user
-  const [selectedPegawaiIdForAdmin, setSelectedPegawaiIdForAdmin] = useState('');
-  const [newAdminLevelId, setNewAdminLevelId] = useState<AdminLevelId>('URUS_SETIA');
-  const [newAdminId, setNewAdminId] = useState('');
-  const [newAdminPassword, setNewAdminPassword] = useState('123');
-  const [newAdminEmel, setNewAdminEmel] = useState('');
-  const [newAdminName, setNewAdminName] = useState('');
-  const [newAdminPusat, setNewAdminPusat] = useState('');
-  const [newAdminJabatan, setNewAdminJabatan] = useState('');
-  const [newAdminJabatanAccess, setNewAdminJabatanAccess] = useState<Record<string, AccessMode>>({});
-  const [newAdminPageAccess, setNewAdminPageAccess] = useState<Record<string, AccessMode>>({
-    'PERINCIAN PROGRAM': 'edit',
-    'PEGAWAI': 'edit',
-  });
+  // States for Tetapan Level ID Pengguna (default page permissions per Level ID 1-7)
+  const [configLevelId, setConfigLevelId] = useState<AdminLevelId>('P_PB');
+  const [configLevelPageAccess, setConfigLevelPageAccess] = useState<Record<string, AccessMode>>(() =>
+    getDefaultPageAccessForLevel('P_PB')
+  );
+  const [isSavingLevelConfig, setIsSavingLevelConfig] = useState<boolean>(false);
   const [userActionMsg, setUserActionMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Table header filters for Senarai Akaun Berdaftar Mengikut Level ID
@@ -217,9 +226,10 @@ export const AdminPage: React.FC = () => {
   const [isSyncingEmails, setIsSyncingEmails] = useState(false);
   const [isSavingEditAdmin, setIsSavingEditAdmin] = useState(false);
 
-  // Derived arrays for convenient length & selection checks
-  const newAdminSelectedJabatans = useMemo(() => Object.keys(newAdminJabatanAccess), [newAdminJabatanAccess]);
-  const newAdminAllowedPages = useMemo(() => Object.keys(newAdminPageAccess), [newAdminPageAccess]);
+  const configLevelSelectedPages = useMemo(
+    () => Object.keys(configLevelPageAccess),
+    [configLevelPageAccess]
+  );
 
   // Self password change modal for Super Admin
   const [isChangeOwnPassOpen, setIsChangeOwnPassOpen] = useState(false);
@@ -709,57 +719,7 @@ export const AdminPage: React.FC = () => {
   );
 
   // REQUIREMENT: Pages available for permission assignment
-  const AVAILABLE_PAGES = [
-    { key: 'DASHBOARD BERSEPADU', label: 'DASHBOARD BERSEPADU' },
-    { key: 'IAB ALL', label: 'PAGE IAB ALL' },
-    { key: 'KLUSTER KHIDMAT PROFESIONAL', label: 'PAGE KLUSTER KHIDMAT PROFESIONAL' },
-    { key: 'KLUSTER KHIDMAT LATIHAN', label: 'PAGE KLUSTER KHIDMAT LATIHAN' },
-    { key: 'PERINCIAN PROGRAM', label: 'PERINCIAN PROGRAM' },
-    { key: 'ANALISIS PEGAWAI', label: 'ANALISIS PEGAWAI MENGIKUT PROGRAM' },
-    { key: 'PUSAT', label: 'PAGE PUSAT' },
-    { key: 'JABATAN', label: 'PAGE JABATAN' },
-    { key: 'PEGAWAI', label: 'PAGE PEGAWAI' },
-    { key: 'PERUNTUKAN', label: 'PERUNTUKAN' },
-    { key: 'PERBELANJAAN', label: 'PERBELANJAAN' },
-    { key: 'SUBWARAN', label: 'SUBWARAN' },
-    { key: 'BAKI PERUNTUKAN', label: 'BAKI PERUNTUKAN' },
-    { key: 'ADMIN MONITORING DASHBOARD', label: 'ADMIN MONITORING DASHBOARD' },
-  ];
-
-  // Default 8. KEBENARAN VIEW/PAPAR PAGE presets when choosing Level ID
-  const getDefaultPageAccessForLevel = (levelId: AdminLevelId): Record<string, AccessMode> => {
-    if (levelId === 'P_PB' || levelId === 'URUS_SETIA') {
-      return {
-        'PERINCIAN PROGRAM': 'edit',
-        'PEGAWAI': 'edit',
-      };
-    }
-    if (levelId === 'KETUA_JABATAN') {
-      return {
-        'PERINCIAN PROGRAM': 'edit',
-        'PEGAWAI': 'view',
-        'ANALISIS PEGAWAI': 'view',
-        'JABATAN': 'edit',
-      };
-    }
-    if (levelId === 'KETUA_PUSAT') {
-      return {
-        'PERINCIAN PROGRAM': 'edit',
-        'PEGAWAI': 'view',
-        'ANALISIS PEGAWAI': 'view',
-        'PUSAT': 'edit',
-        'JABATAN': 'view',
-      };
-    }
-    if (levelId === 'SUPER_ADMIN') {
-      const all: Record<string, AccessMode> = {};
-      AVAILABLE_PAGES.forEach((pg) => {
-        all[pg.key] = 'edit';
-      });
-      return all;
-    }
-    return {};
-  };
+  const AVAILABLE_PAGES = SYSTEM_PAGE_OPTIONS;
 
   const getNormalizedUserPageAccess = (user: AdminUser): Record<string, AccessMode> => {
     if (user.pageAccess && Object.keys(user.pageAccess).length > 0) {
@@ -785,13 +745,17 @@ export const AdminPage: React.FC = () => {
 
   const accountsNeedingDefaultPageSync = useMemo(() => {
     return adminUsers.filter((u) => {
-      const lvl = u.levelId || (u.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'URUS_SETIA');
-      if (lvl !== 'P_PB' && lvl !== 'URUS_SETIA' && lvl !== 'KETUA_JABATAN') return false;
+      const isSuper =
+        u.role === 'SUPER_ADMIN' ||
+        u.levelId === 'SUPER_ADMIN' ||
+        u.id.toUpperCase() === 'AMAN';
+      if (isSuper) return false;
+      const lvl = u.levelId || 'URUS_SETIA';
       const expected = getDefaultPageAccessForLevel(lvl);
       const current = getNormalizedUserPageAccess(u);
       return !isSameAccessMap(current, expected);
     });
-  }, [adminUsers]);
+  }, [adminUsers, levelDefaultPageAccess, getDefaultPageAccessForLevel]);
 
   const allUniqueJabatansForFilter = useMemo(() => {
     const set = new Set<string>();
@@ -939,45 +903,6 @@ export const AdminPage: React.FC = () => {
     });
     return list.sort();
   }, [jabatanMap]);
-
-  // Filtered Jabatan & Pegawai options for Daftar ID Pengguna Baharu (1-8 cascading order)
-  const jabatanOptionsForNewAdmin = useMemo(() => {
-    const base =
-      newAdminPusat && jabatanMap[newAdminPusat]
-        ? [...jabatanMap[newAdminPusat]]
-        : Array.from(new Set(Object.values(jabatanMap).flat()));
-    const extras = new Set<string>(base);
-    pegawaiList.forEach((pg) => {
-      if (newAdminPusat && pg.pusat !== newAdminPusat) return;
-      if (pg.jabatan && !extras.has(pg.jabatan)) {
-        extras.add(pg.jabatan);
-      }
-    });
-    return Array.from(extras).filter(Boolean);
-  }, [newAdminPusat, jabatanMap, pegawaiList]);
-
-  const pegawaiOptionsForNewAdmin = useMemo(() => {
-    return pegawaiList.filter((pg) => {
-      if (
-        newAdminPusat &&
-        newAdminPusat !== 'SEMUA PUSAT' &&
-        newAdminPusat !== 'TIDAK BERKENAAN'
-      ) {
-        const pusJabs = jabatanMap[newAdminPusat] || [];
-        const matchPusat =
-          pg.pusat === newAdminPusat || (pg.jabatan && pusJabs.includes(pg.jabatan));
-        if (!matchPusat) return false;
-      }
-      if (
-        newAdminJabatan &&
-        newAdminJabatan !== 'SEMUA JABATAN' &&
-        newAdminJabatan !== 'TIDAK BERKENAAN'
-      ) {
-        if (pg.jabatan !== newAdminJabatan) return false;
-      }
-      return true;
-    });
-  }, [pegawaiList, newAdminPusat, newAdminJabatan, jabatanMap]);
 
   // If not logged in, render the login page (placed after all hooks)
   if (!currentUser) {
@@ -1484,188 +1409,45 @@ export const AdminPage: React.FC = () => {
   };
 
 
-  // When Super Admin selects Pegawai from Dropdown in "Pengurusan ID Admin",
-  // autofill ID Pengguna Admin, default password '123', and tick matching Jabatan as 'view' only by default
-  const handleSelectPegawaiForAdmin = (pegId: string) => {
-    setSelectedPegawaiIdForAdmin(pegId);
+  // Handlers for Tetapan Level ID Pengguna (default page permissions per Level ID 1-7)
+  const handleSelectConfigLevel = (lvl: AdminLevelId) => {
+    setConfigLevelId(lvl);
+    setConfigLevelPageAccess(getDefaultPageAccessForLevel(lvl));
     setUserActionMsg(null);
-
-    const peg = pegawaiList.find((p) => p.id === pegId);
-    if (peg) {
-      setNewAdminName(peg.nama);
-      setNewAdminEmel((peg.emel || '').trim().toLowerCase());
-      const effectivePusat = newAdminPusat || peg.pusat || '';
-      const effectiveJabatan = newAdminJabatan || peg.jabatan || '';
-      if (!newAdminPusat && peg.pusat) setNewAdminPusat(peg.pusat);
-      if (!newAdminJabatan && peg.jabatan) setNewAdminJabatan(peg.jabatan);
-      setNewAdminPassword((prev) => prev || '123');
-
-      const cleanName = peg.nama
-        .trim()
-        .replace(/^(DR\.?|ENCIK|PUAN|CIK|HAJI|HAJAH|TUAN|HJ\.?|HJH\.?)\s+/i, '');
-      const firstWord = (cleanName.split(/\s+/)[0] || '')
-        .replace(/[^a-zA-Z0-9]/g, '')
-        .toUpperCase()
-        .slice(0, 20);
-      const fallbackWord = (peg.nama.trim().split(/\s+/)[0] || '')
-        .replace(/[^a-zA-Z0-9]/g, '')
-        .toUpperCase()
-        .slice(0, 20);
-      setNewAdminId(firstWord || fallbackWord);
-
-      // Default ticked Jabatan(s) set to 'view' (View Only by default)
-      if (newAdminLevelId === 'KETUA_PUSAT' && effectivePusat && jabatanMap[effectivePusat]) {
-        const map: Record<string, AccessMode> = {};
-        (jabatanMap[effectivePusat] || []).forEach((j) => {
-          map[j] = 'view';
-        });
-        setNewAdminJabatanAccess(map);
-      } else if (effectiveJabatan && effectiveJabatan !== 'TIDAK BERKENAAN') {
-        if (effectiveJabatan === 'SEMUA JABATAN') {
-          const allJabs = Object.values(jabatanMap).flat();
-          const map: Record<string, AccessMode> = {};
-          allJabs.forEach((j) => {
-            map[j] = 'view';
-          });
-          setNewAdminJabatanAccess(map);
-        } else {
-          setNewAdminJabatanAccess({ [effectiveJabatan]: 'view' });
-        }
-      } else if (peg.pusat && jabatanMap[peg.pusat] && (peg.jawatan || '').toUpperCase().includes('KETUA PUSAT')) {
-        const map: Record<string, AccessMode> = {};
-        (jabatanMap[peg.pusat] || []).forEach((j) => {
-          map[j] = 'view';
-        });
-        setNewAdminJabatanAccess(map);
-      } else {
-        setNewAdminJabatanAccess({});
-      }
-    } else {
-      setNewAdminName('');
-      setNewAdminEmel('');
-      setNewAdminId('');
-      setNewAdminPassword('123');
-      setNewAdminJabatanAccess({});
-    }
   };
 
-  // Handle Add Admin User submit
-  const handleCreateUser = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveLevelDefaultConfig = async (syncExistingUsers: boolean) => {
+    if (configLevelId === 'SUPER_ADMIN' || isSavingLevelConfig) return;
+
     setUserActionMsg(null);
-
-    if (!newAdminName) {
-      const errMsg = 'Sila pilih Nama Penuh Pegawai Admin daripada senarai drop down.';
-      setUserActionMsg({ type: 'error', text: errMsg });
-      showNotification({
-        type: 'error',
-        title: 'Gagal Mewujudkan ID Pengguna',
-        message: errMsg,
-      });
-      return;
-    }
-
-    if (!newAdminId.trim()) {
-      const errMsg = 'Sila masukkan ID Pengguna.';
-      setUserActionMsg({ type: 'error', text: errMsg });
-      showNotification({
-        type: 'error',
-        title: 'Gagal Mewujudkan ID Pengguna',
-        message: errMsg,
-      });
-      return;
-    }
-
-    const effectivePass = newAdminPassword.trim() || '123';
-
-    if (newAdminLevelId !== 'SUPER_ADMIN' && newAdminSelectedJabatans.length === 0) {
-      const errMsg = 'Sila pilih sekurang-kurangnya satu Jabatan dalam Jabatan Diberi Akses.';
-      setUserActionMsg({ type: 'error', text: errMsg });
-      showNotification({
-        type: 'error',
-        title: 'Gagal Mewujudkan ID Pengguna',
-        message: errMsg,
-      });
-      return;
-    }
-
-    const allJabs = Object.values(jabatanMap).flat();
-    const allJabsCount = allJabs.length;
-
-    let finalJabatanAccess: Record<string, AccessMode> = { ...newAdminJabatanAccess };
-    let finalPageAccess: Record<string, AccessMode> = { ...newAdminPageAccess };
-    let finalAllowedJabatans = [...newAdminSelectedJabatans];
-    let finalAllowedPages = [...newAdminAllowedPages];
-    let primaryJabatan =
-      newAdminSelectedJabatans.length === allJabsCount
-        ? 'SEMUA JABATAN'
-        : newAdminSelectedJabatans.join(', ');
-
-    if (newAdminLevelId === 'SUPER_ADMIN') {
-      finalJabatanAccess = {};
-      allJabs.forEach((j) => {
-        finalJabatanAccess[j] = 'edit';
-      });
-      finalPageAccess = {};
-      AVAILABLE_PAGES.forEach((pg) => {
-        finalPageAccess[pg.key] = 'edit';
-      });
-      finalAllowedJabatans = ['SEMUA JABATAN'];
-      finalAllowedPages = AVAILABLE_PAGES.map((pg) => pg.key);
-      primaryJabatan = 'SEMUA JABATAN';
-    }
-
-    const createdId = newAdminId.trim().toUpperCase();
-    const createdNama = newAdminName.trim();
-    const createdEmel = newAdminEmel.trim().toLowerCase();
-    const createdLevelLabel = getAdminLevelLabel(newAdminLevelId);
-
-    const res = await createAdminUser({
-      id: createdId,
-      password: effectivePass,
-      name: createdNama,
-      ...(createdEmel ? { emel: createdEmel } : {}),
-      role: newAdminLevelId === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN',
-      levelId: newAdminLevelId,
-      pusat: newAdminLevelId === 'SUPER_ADMIN' ? '' : (newAdminPusat || pusatList[0] || ''),
-      jabatan: newAdminLevelId === 'SUPER_ADMIN' ? '' : primaryJabatan,
-      allowedJabatans: finalAllowedJabatans,
-      jabatanAccess: finalJabatanAccess,
-      allowedPages: finalAllowedPages,
-      pageAccess: finalPageAccess,
-    });
-
-    if (res.success) {
-      const successBannerText =
-        res.message ||
-        `ID "${createdId}" (${createdLevelLabel}) untuk "${createdNama}" berjaya didaftarkan! (Kata laluan: ${effectivePass})`;
-      setUserActionMsg({
-        type: 'success',
-        text: successBannerText,
-      });
-      showNotification({
-        type: 'success',
-        title: 'ID Pengguna Baharu Berjaya Diwujudkan',
-        message: `TAHNIAH!!! ID baharu telah berjaya diwujudkan.\n\nBerikut merupakan maklumat ID baharu pegawai:\nNama Pegawai: ${createdNama}\nPeranan ID: ${createdLevelLabel}\nID: ${createdId}\nKata laluan (default): ${effectivePass}`,
-      });
-      setSelectedPegawaiIdForAdmin('');
-      setNewAdminLevelId('URUS_SETIA');
-      setNewAdminId('');
-      setNewAdminPassword('123');
-      setNewAdminEmel('');
-      setNewAdminName('');
-      setNewAdminPusat('');
-      setNewAdminJabatan('');
-      setNewAdminJabatanAccess({});
-      setNewAdminPageAccess(getDefaultPageAccessForLevel('URUS_SETIA'));
-    } else {
-      const errMsg = res.message || 'Gagal mendaftar admin.';
-      setUserActionMsg({ type: 'error', text: errMsg });
-      showNotification({
-        type: 'error',
-        title: 'Gagal Mewujudkan ID Pengguna',
-        message: errMsg,
-      });
+    setIsSavingLevelConfig(true);
+    try {
+      const res = await updateLevelDefaultPageAccess(
+        configLevelId,
+        configLevelPageAccess,
+        syncExistingUsers
+      );
+      if (res.success) {
+        const msg = res.message || 'Tetapan Level ID Pengguna berjaya disimpan.';
+        setUserActionMsg({ type: 'success', text: msg });
+        showNotification({
+          type: 'success',
+          title: syncExistingUsers
+            ? 'Tetapan Level Disimpan & Diterapkan'
+            : 'Tetapan Level Berjaya Disimpan',
+          message: msg,
+        });
+      } else {
+        const errMsg = res.message || 'Gagal menyimpan Tetapan Level ID Pengguna.';
+        setUserActionMsg({ type: 'error', text: errMsg });
+        showNotification({
+          type: 'error',
+          title: 'Gagal Menyimpan Tetapan Level',
+          message: errMsg,
+        });
+      }
+    } finally {
+      setIsSavingLevelConfig(false);
     }
   };
 
@@ -1730,7 +1512,7 @@ export const AdminPage: React.FC = () => {
         type: 'success',
         title: 'Semua Rekod Kebenaran Page Terkini',
         message:
-          'Semua akaun P/PB, Urus Setia, dan Ketua Jabatan dalam Senarai Akaun Berdaftar sudah menggunakan tetapan lalai KEBENARAN VIEW/PAPAR PAGE yang ditetapkan.',
+          'Semua akaun pengguna dalam Senarai Akaun Berdaftar sudah menggunakan tetapan lalai KEBENARAN VIEW/PAPAR PAGE mengikut Level ID masing-masing.',
       });
       return;
     }
@@ -1739,9 +1521,26 @@ export const AdminPage: React.FC = () => {
       .map((u) => `• ${u.id} (${getAdminLevelLabel(u.levelId, u.role)})`)
       .join('\n');
 
+    const affectedLevels = Array.from(
+      new Set(accountsNeedingDefaultPageSync.map((u) => u.levelId || 'URUS_SETIA'))
+    );
+    const levelSummaryLines = affectedLevels
+      .map((lvl) => {
+        const def = getDefaultPageAccessForLevel(lvl);
+        const desc =
+          Object.entries(def)
+            .map(([k, mode]) => {
+              const lbl = AVAILABLE_PAGES.find((p) => p.key === k)?.label || k;
+              return `${lbl} (${mode === 'edit' ? 'Edit' : 'View'})`;
+            })
+            .join(', ') || 'Tiada Halaman';
+        return `• ${getAdminLevelLabel(lvl)}: ${desc}`;
+      })
+      .join('\n');
+
     requestDeleteConfirm(
       'Kemaskini Kebenaran Page Lalai Mengikut Level ID',
-      `Terdapat ${accountsNeedingDefaultPageSync.length} akaun yang perlu diselaraskan kepada KEBENARAN PAGE lalai:\n${previewList}\n\n• P/PB & Urus Setia: Perincian Program (Edit), Page Pegawai (Edit)\n• Ketua Jabatan: Perincian Program (Edit), Page Pegawai (Edit), Analisis Pegawai Mengikut Program (View), Page Jabatan (Edit)\n\nTeruskan pengemaskinian ke pangkalan data?`,
+      `Terdapat ${accountsNeedingDefaultPageSync.length} akaun yang perlu diselaraskan kepada Tetapan Level ID Pengguna:\n${previewList}\n\nTetapan Lalai Semasa:\n${levelSummaryLines}\n\nTeruskan pengemaskinian ke pangkalan data?`,
       async () => {
         setIsSyncingDefaultPages(true);
         let updatedCount = 0;
@@ -3273,7 +3072,7 @@ export const AdminPage: React.FC = () => {
                       Pengurusan ID Admin &amp; Tahap Kebenaran (Level ID 1–7)
                     </h4>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Wujudkan akaun mengikut Level ID, tentukan akses View Only / Edit bagi setiap Jabatan dan Halaman, serta reset kata laluan (default: <strong>123</strong>).
+                      Tetapkan kebenaran halaman lalai mengikut Level ID, urus pengaktifan pengguna yang log masuk melalui e-mel rasmi, dan kawal paparan butang Log Keluar.
                     </p>
                   </div>
                   <button
@@ -3287,6 +3086,79 @@ export const AdminPage: React.FC = () => {
                     <Key className="w-3.5 h-3.5 text-amber-700" />
                     <span>Ubah Kata Laluan Sendiri ({currentUser.id})</span>
                   </button>
+                </div>
+
+                {/* Global Logout Button Visibility Toggle (Admin controls Papar / Hide for all other users) */}
+                <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                  <div className="flex items-start gap-3">
+                    <div
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${
+                        showLogoutForAllUsers
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-rose-50 text-rose-700 border-rose-200'
+                      }`}
+                    >
+                      <LogOut className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h5 className="text-xs sm:text-sm font-bold text-slate-900">
+                          Tetapan Butang Log Keluar (Semua Pengguna)
+                        </h5>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase border ${
+                            showLogoutForAllUsers
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-rose-50 text-rose-800 border-rose-200'
+                          }`}
+                        >
+                          {showLogoutForAllUsers ? 'Papar (Semua User)' : 'Hide (Super Admin Sahaja)'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                        {showLogoutForAllUsers
+                          ? 'Butang Log Keluar pada bar atas sedang dipaparkan kepada semua pengguna yang log masuk.'
+                          : 'Butang Log Keluar disembunyikan untuk semua pengguna lain (hanya Super Admin dapat melihat butang Log Keluar).'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-1 shrink-0 self-start sm:self-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = updateShowLogoutForAllUsers(true);
+                        if (res.success && res.message) {
+                          setUserActionMsg({ type: 'success', text: res.message });
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                        showLogoutForAllUsers
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Papar</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = updateShowLogoutForAllUsers(false);
+                        if (res.success && res.message) {
+                          setUserActionMsg({ type: 'success', text: res.message });
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                        !showLogoutForAllUsers
+                          ? 'bg-rose-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <EyeOff className="w-3.5 h-3.5" />
+                      <span>Hide</span>
+                    </button>
+                  </div>
                 </div>
 
                 {userActionMsg && (
@@ -3307,22 +3179,35 @@ export const AdminPage: React.FC = () => {
                 )}
 
                 <div className="space-y-5">
-                  {/* Top: Daftar ID Pengguna Baharu (Collapsible, Default: Hide) */}
+                  {/* Top: Tetapan Level ID Pengguna (Collapsible, Default: Hide) */}
                   <div className="bg-slate-50/70 border border-slate-200 rounded-xl overflow-hidden">
                     <button
                       type="button"
-                      onClick={() => setIsRegisterAdminOpen((prev) => !prev)}
+                      onClick={() => {
+                        setIsLevelSettingsOpen((prev) => {
+                          const next = !prev;
+                          if (next) {
+                            setConfigLevelPageAccess(getDefaultPageAccessForLevel(configLevelId));
+                          }
+                          return next;
+                        });
+                      }}
                       className="w-full px-5 py-4 flex items-center justify-between gap-3 bg-slate-100/70 hover:bg-slate-100 transition-colors cursor-pointer text-left"
                     >
-                      <div className="flex items-center gap-2">
-                        <UserCheck className="w-4 h-4 text-slate-800" />
-                        <h3 className="text-sm font-bold text-slate-900">
-                          Daftar ID Pengguna Baharu
-                        </h3>
+                      <div className="flex items-center gap-2.5">
+                        <Settings className="w-4 h-4 text-slate-800 shrink-0" />
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900">
+                            Tetapan Level ID Pengguna
+                          </h3>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Tentukan halaman View Only / Edit secara lalai (default) bagi setiap Level ID (1–7)
+                          </p>
+                        </div>
                       </div>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-white border border-slate-300 rounded-md">
-                        <span>{isRegisterAdminOpen ? 'Sembunyi' : 'Papar'}</span>
-                        {isRegisterAdminOpen ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-white border border-slate-300 rounded-md shrink-0">
+                        <span>{isLevelSettingsOpen ? 'Sembunyi' : 'Papar'}</span>
+                        {isLevelSettingsOpen ? (
                           <ChevronUp className="w-3.5 h-3.5" />
                         ) : (
                           <ChevronDown className="w-3.5 h-3.5" />
@@ -3330,489 +3215,222 @@ export const AdminPage: React.FC = () => {
                       </span>
                     </button>
 
-                    {isRegisterAdminOpen && (
-                      <div className="p-5 border-t border-slate-200">
-                        <form onSubmit={handleCreateUser} className="space-y-3.5 text-xs">
-                          {/* 1. PILIH LEVEL ID PENGGUNA (1-7) */}
-                          <div>
-                            <label className="block font-bold text-slate-700 uppercase tracking-wider text-[11px] mb-1">
-                              1. Pilih Level ID Pengguna (1–7) *
-                            </label>
-                            <select
-                              value={newAdminLevelId}
-                              onChange={(e) => {
-                                const nextLvl = e.target.value as AdminLevelId;
-                                setNewAdminLevelId(nextLvl);
-                                if (
-                                  nextLvl === 'P_PB' ||
-                                  nextLvl === 'URUS_SETIA' ||
-                                  nextLvl === 'KETUA_JABATAN' ||
-                                  nextLvl === 'SUPER_ADMIN'
-                                ) {
-                                  setNewAdminPageAccess(getDefaultPageAccessForLevel(nextLvl));
-                                } else {
-                                  setNewAdminPageAccess({});
-                                }
-                                if (nextLvl === 'KETUA_PUSAT' && newAdminPusat && jabatanMap[newAdminPusat]) {
-                                  const map: Record<string, AccessMode> = {};
-                                  (jabatanMap[newAdminPusat] || []).forEach((j) => {
-                                    map[j] = 'view';
-                                  });
-                                  setNewAdminJabatanAccess(map);
-                                }
-                              }}
-                              className="w-full py-2 px-3 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-slate-900 font-bold text-slate-900"
-                            >
-                              {ADMIN_LEVEL_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                            <p className="text-[11px] text-slate-500 mt-1">
-                              {ADMIN_LEVEL_OPTIONS.find((o) => o.value === newAdminLevelId)?.desc}
-                            </p>
+                    {isLevelSettingsOpen && (
+                      <div className="p-5 border-t border-slate-200 space-y-4 text-xs">
+                        <div className="p-3 bg-blue-50/80 border border-blue-200 rounded-lg text-blue-900 text-[11px] leading-relaxed">
+                          Semua pengguna log masuk menggunakan <strong>e-mel rasmi yang berdaftar</strong> dalam Pengurusan Profil Pegawai sahaja (tanpa ID Pengguna atau kata laluan manual). Tetapkan halaman lalai yang boleh dilihat (<strong>View Only</strong>) atau disunting (<strong>Edit</strong>) bagi setiap Level ID di bawah.
+                        </div>
+
+                        {/* Step 1: Pilih Level ID Pengguna (1-7) */}
+                        <div>
+                          <label className="block font-bold text-slate-700 uppercase tracking-wider text-[11px] mb-2">
+                            1. Pilih Level ID Pengguna (1–7)
+                          </label>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                            {ADMIN_LEVEL_OPTIONS.map((opt) => {
+                              const isSelected = configLevelId === opt.value;
+                              const savedCount = Object.keys(getDefaultPageAccessForLevel(opt.value)).length;
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  onClick={() => handleSelectConfigLevel(opt.value)}
+                                  className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                                    isSelected
+                                      ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                                      : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  <span className="font-bold text-xs truncate">{opt.label}</span>
+                                  <span
+                                    className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold shrink-0 ${
+                                      isSelected
+                                        ? 'bg-slate-700 text-slate-100'
+                                        : 'bg-slate-100 text-slate-700 border border-slate-200'
+                                    }`}
+                                  >
+                                    {savedCount} modul
+                                  </span>
+                                </button>
+                              );
+                            })}
                           </div>
+                        </div>
 
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                            {/* 2. PILIH PUSAT * */}
-                            <div>
-                              <label className="block font-semibold text-slate-700 uppercase tracking-wider text-[11px] mb-1">
-                                2. Pilih Pusat *
-                              </label>
-                              <select
-                                required={newAdminLevelId !== 'SUPER_ADMIN'}
-                                value={newAdminPusat}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setNewAdminPusat(val);
-                                  const jabsUnderPusat = val && jabatanMap[val] ? jabatanMap[val] : [];
-                                  if (newAdminJabatan && val && !jabsUnderPusat.includes(newAdminJabatan)) {
-                                    setNewAdminJabatan('');
-                                  }
-                                  if (selectedPegawaiIdForAdmin) {
-                                    const currentPeg = pegawaiList.find((p) => p.id === selectedPegawaiIdForAdmin);
-                                    const stillMatches =
-                                      currentPeg &&
-                                      (!val ||
-                                        currentPeg.pusat === val ||
-                                        (currentPeg.jabatan && jabsUnderPusat.includes(currentPeg.jabatan)));
-                                    if (!stillMatches) {
-                                      setSelectedPegawaiIdForAdmin('');
-                                      setNewAdminName('');
-                                      setNewAdminId('');
-                                    }
-                                  }
-                                  if (newAdminLevelId === 'KETUA_PUSAT' && val && jabatanMap[val]) {
-                                    const map: Record<string, AccessMode> = {};
-                                    (jabatanMap[val] || []).forEach((j) => {
-                                      map[j] = 'view';
-                                    });
-                                    setNewAdminJabatanAccess(map);
-                                  }
-                                }}
-                                className="w-full py-2 px-3 bg-white border border-slate-300 rounded-md text-slate-800 font-medium focus:outline-none focus:ring-1 focus:ring-slate-900"
-                              >
-                                <option value="">-- Pilih Pusat --</option>
-                                {pusatList.map((p) => (
-                                  <option key={p} value={p}>{p}</option>
-                                ))}
-                              </select>
-                            </div>
-
-                            {/* 3. PILIH JABATAN * */}
-                            <div>
-                              <label className="block font-semibold text-slate-700 uppercase tracking-wider text-[11px] mb-1">
-                                3. Pilih Jabatan *
-                              </label>
-                              <select
-                                required={newAdminLevelId !== 'SUPER_ADMIN'}
-                                value={newAdminJabatan}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setNewAdminJabatan(val);
-                                  if (!newAdminPusat && val) {
-                                    for (const [pus, jabs] of Object.entries(jabatanMap)) {
-                                      if ((jabs || []).includes(val)) {
-                                        setNewAdminPusat(pus);
-                                        break;
-                                      }
-                                    }
-                                  }
-                                  if (selectedPegawaiIdForAdmin) {
-                                    const currentPeg = pegawaiList.find((p) => p.id === selectedPegawaiIdForAdmin);
-                                    if (
-                                      currentPeg &&
-                                      val &&
-                                      val !== 'SEMUA JABATAN' &&
-                                      val !== 'TIDAK BERKENAAN' &&
-                                      currentPeg.jabatan !== val
-                                    ) {
-                                      setSelectedPegawaiIdForAdmin('');
-                                      setNewAdminName('');
-                                      setNewAdminId('');
-                                    }
-                                  }
-                                  if (
-                                    val &&
-                                    val !== 'SEMUA JABATAN' &&
-                                    val !== 'TIDAK BERKENAAN' &&
-                                    newAdminLevelId !== 'KETUA_PUSAT' &&
-                                    newAdminLevelId !== 'SUPER_ADMIN'
-                                  ) {
-                                    setNewAdminJabatanAccess({ [val]: 'view' });
-                                  }
-                                }}
-                                className="w-full py-2 px-3 bg-white border border-slate-300 rounded-md text-slate-800 font-medium focus:outline-none focus:ring-1 focus:ring-slate-900"
-                              >
-                                <option value="">-- Pilih Jabatan --</option>
-                                {jabatanOptionsForNewAdmin.map((j) => (
-                                  <option key={j} value={j}>{j}</option>
-                                ))}
-                              </select>
-                            </div>
+                        {/* Step 2: Default Page Permissions for Selected Level ID */}
+                        {configLevelId === 'SUPER_ADMIN' ? (
+                          <div className="p-4 bg-purple-50 border border-purple-200 rounded-lg text-purple-900 text-xs leading-relaxed">
+                            <strong>1. Super Admin (Akses Penuh):</strong> Level ini sentiasa mempunyai kebenaran <strong>View Only &amp; Edit</strong> bagi semua halaman sistem secara lalai dan tidak perlu dihadkan.
                           </div>
-
-                          {/* 4. PILIH NAMA PEGAWAI * */}
-                          <div>
-                            <label className="block font-semibold text-slate-700 uppercase tracking-wider text-[11px] mb-1">
-                              4. Pilih Nama Pegawai *
-                            </label>
-                            <select
-                              required
-                              value={selectedPegawaiIdForAdmin}
-                              onChange={(e) => handleSelectPegawaiForAdmin(e.target.value)}
-                              className="w-full py-2 px-3 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-slate-900 font-semibold text-slate-900"
-                            >
-                              <option value="">-- Pilih Pegawai daripada Data Induk --</option>
-                              {pegawaiOptionsForNewAdmin.map((peg) => (
-                                <option key={peg.id} value={peg.id}>
-                                  {peg.nama} ({peg.jabatan || 'Tiada Jabatan'})
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          {/* 5. ID PENGGUNA *, 6. KATA LALUAN *, & EMEL GOOGLE / RASMI */}
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                            <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="block font-semibold text-slate-700 uppercase tracking-wider text-[11px]">
-                                  5. ID Pengguna *
+                        ) : (
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <label className="block font-bold text-slate-700 uppercase tracking-wider text-[11px]">
+                                  2. Kebenaran Papar &amp; Edit Halaman Lalai —{' '}
+                                  <span className="text-blue-700">
+                                    {ADMIN_LEVEL_OPTIONS.find((o) => o.value === configLevelId)?.label}
+                                  </span>
                                 </label>
-                                <span className="text-[10px] text-slate-500 font-mono">
-                                  {newAdminId.length}/20
+                                <p className="text-[11px] text-slate-500 mt-0.5">
+                                  Pilih modul halaman dan tentukan tahap akses lalai (View Only atau Edit) bagi Level ID ini.
+                                </p>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const allView: Record<string, AccessMode> = {};
+                                    AVAILABLE_PAGES.forEach((pg) => {
+                                      allView[pg.key] = 'view';
+                                    });
+                                    setConfigLevelPageAccess(allView);
+                                  }}
+                                  className="px-2 py-1 text-[10px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded cursor-pointer"
+                                >
+                                  Semua View
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const allEdit: Record<string, AccessMode> = {};
+                                    AVAILABLE_PAGES.forEach((pg) => {
+                                      allEdit[pg.key] = 'edit';
+                                    });
+                                    setConfigLevelPageAccess(allEdit);
+                                  }}
+                                  className="px-2 py-1 text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded cursor-pointer"
+                                >
+                                  Semua Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfigLevelPageAccess({})}
+                                  className="px-2 py-1 text-[10px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded cursor-pointer"
+                                >
+                                  Kosongkan
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfigLevelPageAccess({
+                                      ...(BUILTIN_LEVEL_DEFAULT_PAGE_ACCESS[configLevelId] || {}),
+                                    })
+                                  }
+                                  className="px-2 py-1 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded cursor-pointer"
+                                  title="Pulihkan senarai halaman lalai asal sistem bagi Level ID ini"
+                                >
+                                  Reset Lalai Sistem
+                                </button>
+                                <span className="text-[10px] text-purple-700 font-bold bg-purple-50 px-2 py-1 rounded border border-purple-200">
+                                  {configLevelSelectedPages.length} / {AVAILABLE_PAGES.length} Modul
                                 </span>
                               </div>
-                              <input
-                                type="text"
-                                required
-                                maxLength={20}
-                                value={newAdminId}
-                                onChange={(e) => setNewAdminId(e.target.value.toUpperCase().slice(0, 20))}
-                                placeholder="CTH: WAN"
-                                className="w-full py-2 px-3 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-slate-900 uppercase font-mono"
-                              />
                             </div>
 
-                            <div>
-                              <label className="block font-semibold text-slate-700 uppercase tracking-wider text-[11px] mb-1">
-                                6. Kata Laluan (Default: 123) *
-                              </label>
-                              <input
-                                type="text"
-                                required
-                                value={newAdminPassword}
-                                onChange={(e) => setNewAdminPassword(e.target.value)}
-                                placeholder="123"
-                                className="w-full py-2 px-3 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-slate-900 font-mono"
-                              />
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 bg-white p-3 rounded-lg border border-slate-300 max-h-80 overflow-y-auto">
+                              {AVAILABLE_PAGES.map((pg) => {
+                                const mode = configLevelPageAccess[pg.key];
+                                const isChecked = Boolean(mode);
+                                return (
+                                  <div
+                                    key={pg.key}
+                                    className={`flex items-center justify-between gap-2 p-2 rounded border transition-colors ${
+                                      isChecked
+                                        ? 'bg-slate-50 border-slate-300'
+                                        : 'bg-white border-slate-100 hover:border-slate-200'
+                                    }`}
+                                  >
+                                    <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-800 cursor-pointer min-w-0">
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={() => {
+                                          setConfigLevelPageAccess((prev) => {
+                                            const next = { ...prev };
+                                            if (next[pg.key]) delete next[pg.key];
+                                            else next[pg.key] = 'view';
+                                            return next;
+                                          });
+                                        }}
+                                        className="w-3.5 h-3.5 rounded text-slate-900 border-slate-300 shrink-0"
+                                      />
+                                      <span className="truncate" title={pg.label}>
+                                        {pg.label}
+                                      </span>
+                                    </label>
+                                    {isChecked && (
+                                      <div className="inline-flex rounded border border-slate-300 overflow-hidden shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setConfigLevelPageAccess((prev) => ({
+                                              ...prev,
+                                              [pg.key]: 'view',
+                                            }))
+                                          }
+                                          className={`px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
+                                            mode === 'view'
+                                              ? 'bg-slate-800 text-white'
+                                              : 'bg-white text-slate-600 hover:bg-slate-100'
+                                          }`}
+                                        >
+                                          View Only
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setConfigLevelPageAccess((prev) => ({
+                                              ...prev,
+                                              [pg.key]: 'edit',
+                                            }))
+                                          }
+                                          className={`px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
+                                            mode === 'edit'
+                                              ? 'bg-emerald-600 text-white'
+                                              : 'bg-white text-slate-600 hover:bg-slate-100'
+                                          }`}
+                                        >
+                                          Edit
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
 
-                            <div>
-                              <label className="block font-semibold text-slate-700 uppercase tracking-wider text-[11px] mb-1">
-                                Emel Google / Rasmi
-                              </label>
-                              <input
-                                type="email"
-                                value={newAdminEmel}
-                                onChange={(e) => setNewAdminEmel(e.target.value)}
-                                placeholder="nama@iab.moe.gov.my"
-                                className="w-full py-2 px-3 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-slate-900 lowercase"
-                              />
+                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-1">
+                              <button
+                                type="button"
+                                disabled={isSavingLevelConfig}
+                                onClick={() => handleSaveLevelDefaultConfig(false)}
+                                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold text-slate-900 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                                <span>
+                                  {isSavingLevelConfig ? 'Menyimpan...' : 'Simpan Tetapan Lalai Level Ini'}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSavingLevelConfig}
+                                onClick={() => handleSaveLevelDefaultConfig(true)}
+                                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50 shadow-xs"
+                              >
+                                <RefreshCw
+                                  className={`w-3.5 h-3.5 ${isSavingLevelConfig ? 'animate-spin' : ''}`}
+                                />
+                                <span>
+                                  {isSavingLevelConfig
+                                    ? 'Menyimpan...'
+                                    : 'Simpan & Terapkan ke Semua Akaun Level Ini'}
+                                </span>
+                              </button>
                             </div>
                           </div>
-
-                          {newAdminLevelId === 'SUPER_ADMIN' ? (
-                            <div className="p-3.5 bg-purple-50 border border-purple-200 rounded-lg text-purple-900 text-xs leading-relaxed">
-                              <strong>Akses Super Admin (Level 1):</strong> Akaun ini dibenarkan melihat dan menyunting semua halaman (7 &amp; 8), semua jabatan, menukar kata laluan sendiri, serta menetapkan semula kata laluan pengguna lain.
-                            </div>
-                          ) : (
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
-                              {/* 7. JABATAN DIBERI AKSES (View Only / Edit) * */}
-                              <div>
-                                <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
-                                  <label className="block font-bold text-slate-700 uppercase tracking-wider text-[11px]">
-                                    7. JABATAN DIBERI AKSES (View Only / Edit) *
-                                  </label>
-                                  <span className="text-[10px] text-blue-700 font-bold bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                                    {newAdminSelectedJabatans.length} Dipilih
-                                  </span>
-                                </div>
-
-                                <div className="bg-white border border-slate-300 rounded-lg p-3 space-y-2.5 max-h-64 overflow-y-auto">
-                                  {(() => {
-                                    const allJabs = Object.values(jabatanMap).flat();
-                                    const isAllSelected =
-                                      allJabs.length > 0 &&
-                                      allJabs.every((j) => Boolean(newAdminJabatanAccess[j]));
-
-                                    return (
-                                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
-                                        <label className="flex items-center gap-2 font-bold text-xs text-slate-900 cursor-pointer">
-                                          <input
-                                            type="checkbox"
-                                            checked={isAllSelected}
-                                            onChange={() => {
-                                              if (isAllSelected) {
-                                                setNewAdminJabatanAccess({});
-                                              } else {
-                                                const map: Record<string, AccessMode> = {};
-                                                allJabs.forEach((j) => {
-                                                  map[j] = newAdminJabatanAccess[j] || 'view';
-                                                });
-                                                setNewAdminJabatanAccess(map);
-                                              }
-                                            }}
-                                            className="w-4 h-4 rounded text-slate-900 border-slate-300"
-                                          />
-                                          <span>PILIH SEMUA</span>
-                                        </label>
-                                        {newAdminSelectedJabatans.length > 0 && (
-                                          <div className="flex items-center gap-1">
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                const next: Record<string, AccessMode> = {};
-                                                newAdminSelectedJabatans.forEach((j) => { next[j] = 'view'; });
-                                                setNewAdminJabatanAccess(next);
-                                              }}
-                                              className="px-1.5 py-0.5 text-[10px] font-bold bg-slate-100 hover:bg-slate-200 rounded border border-slate-300 cursor-pointer"
-                                            >
-                                              Semua View
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                const next: Record<string, AccessMode> = {};
-                                                newAdminSelectedJabatans.forEach((j) => { next[j] = 'edit'; });
-                                                setNewAdminJabatanAccess(next);
-                                              }}
-                                              className="px-1.5 py-0.5 text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded border border-emerald-300 cursor-pointer"
-                                            >
-                                              Semua Edit
-                                            </button>
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  })()}
-
-                                  {pusatList.map((pusatName) => {
-                                    const jList = jabatanMap[pusatName] || [];
-                                    const isPusatFullySelected =
-                                      jList.length > 0 && jList.every((j) => Boolean(newAdminJabatanAccess[j]));
-
-                                    return (
-                                      <div key={pusatName} className="space-y-1.5 pt-1">
-                                        <label className="flex items-start gap-2 font-bold text-[11px] text-slate-800 uppercase tracking-tight cursor-pointer">
-                                          <input
-                                            type="checkbox"
-                                            checked={isPusatFullySelected}
-                                            onChange={() => {
-                                              setNewAdminJabatanAccess((prev) => {
-                                                const next = { ...prev };
-                                                if (isPusatFullySelected) {
-                                                  jList.forEach((j) => delete next[j]);
-                                                } else {
-                                                  jList.forEach((j) => {
-                                                    if (!next[j]) next[j] = 'view';
-                                                  });
-                                                }
-                                                return next;
-                                              });
-                                            }}
-                                            className="w-3.5 h-3.5 rounded text-slate-900 border-slate-300 mt-0.5 shrink-0"
-                                          />
-                                          <span className="leading-snug">{pusatName}</span>
-                                        </label>
-
-                                        <div className="ml-4 space-y-1.5 border-l-2 border-slate-200 pl-2.5">
-                                          {jList.map((jName) => {
-                                            const mode = newAdminJabatanAccess[jName];
-                                            const isChecked = Boolean(mode);
-                                            return (
-                                              <div
-                                                key={jName}
-                                                className="flex items-center justify-between gap-2 py-0.5"
-                                              >
-                                                <label className="flex items-center gap-2 text-[11px] font-medium text-slate-700 cursor-pointer min-w-0">
-                                                  <input
-                                                    type="checkbox"
-                                                    checked={isChecked}
-                                                    onChange={() => {
-                                                      setNewAdminJabatanAccess((prev) => {
-                                                        const next = { ...prev };
-                                                        if (next[jName]) delete next[jName];
-                                                        else next[jName] = 'view';
-                                                        return next;
-                                                      });
-                                                    }}
-                                                    className="w-3.5 h-3.5 rounded text-slate-900 border-slate-300 shrink-0"
-                                                  />
-                                                  <span className="truncate" title={jName}>{jName}</span>
-                                                </label>
-                                                {isChecked && (
-                                                  <div className="inline-flex rounded border border-slate-300 overflow-hidden shrink-0">
-                                                    <button
-                                                      type="button"
-                                                      onClick={() =>
-                                                        setNewAdminJabatanAccess((prev) => ({ ...prev, [jName]: 'view' }))
-                                                      }
-                                                      className={`px-1.5 py-0.5 text-[10px] font-bold cursor-pointer ${
-                                                        mode === 'view'
-                                                          ? 'bg-slate-800 text-white'
-                                                          : 'bg-white text-slate-600 hover:bg-slate-100'
-                                                      }`}
-                                                    >
-                                                      View Only
-                                                    </button>
-                                                    <button
-                                                      type="button"
-                                                      onClick={() =>
-                                                        setNewAdminJabatanAccess((prev) => ({ ...prev, [jName]: 'edit' }))
-                                                      }
-                                                      className={`px-1.5 py-0.5 text-[10px] font-bold cursor-pointer ${
-                                                        mode === 'edit'
-                                                          ? 'bg-emerald-600 text-white'
-                                                          : 'bg-white text-slate-600 hover:bg-slate-100'
-                                                      }`}
-                                                    >
-                                                      Edit
-                                                    </button>
-                                                  </div>
-                                                )}
-                                              </div>
-                                            );
-                                          })}
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-
-                              {/* 8. KEBENARAN VIEW/PAPAR PAGE (View Only / Edit) * */}
-                              <div>
-                                <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
-                                  <label className="block font-bold text-slate-700 uppercase tracking-wider text-[11px]">
-                                    8. KEBENARAN VIEW/PAPAR PAGE (View Only / Edit) *
-                                  </label>
-                                  <div className="flex items-center gap-1.5">
-                                    {(newAdminLevelId === 'P_PB' ||
-                                      newAdminLevelId === 'URUS_SETIA' ||
-                                      newAdminLevelId === 'KETUA_JABATAN') && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setNewAdminPageAccess(getDefaultPageAccessForLevel(newAdminLevelId))
-                                        }
-                                        className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 rounded border border-indigo-200 cursor-pointer"
-                                        title="Tetapkan semula kepada pilihan lalai Level ID ini"
-                                      >
-                                        Set Lalai Level ID
-                                      </button>
-                                    )}
-                                    <span className="text-[10px] text-purple-700 font-bold bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
-                                      {newAdminAllowedPages.length} Modul
-                                    </span>
-                                  </div>
-                                </div>
-
-                                <div className="space-y-1.5 bg-white p-2.5 rounded-lg border border-slate-300 max-h-64 overflow-y-auto">
-                                  {AVAILABLE_PAGES.map((pg) => {
-                                    const mode = newAdminPageAccess[pg.key];
-                                    const isChecked = Boolean(mode);
-                                    return (
-                                      <div
-                                        key={pg.key}
-                                        className="flex items-center justify-between gap-2 p-1.5 rounded hover:bg-slate-50 border border-transparent hover:border-slate-200"
-                                      >
-                                        <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-800 cursor-pointer min-w-0">
-                                          <input
-                                            type="checkbox"
-                                            checked={isChecked}
-                                            onChange={() => {
-                                              setNewAdminPageAccess((prev) => {
-                                                const next = { ...prev };
-                                                if (next[pg.key]) delete next[pg.key];
-                                                else next[pg.key] = 'view';
-                                                return next;
-                                              });
-                                            }}
-                                            className="w-3.5 h-3.5 rounded text-slate-900 border-slate-300 shrink-0"
-                                          />
-                                          <span className="truncate">{pg.label}</span>
-                                        </label>
-                                        {isChecked && (
-                                          <div className="inline-flex rounded border border-slate-300 overflow-hidden shrink-0">
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setNewAdminPageAccess((prev) => ({ ...prev, [pg.key]: 'view' }))
-                                              }
-                                              className={`px-1.5 py-0.5 text-[10px] font-bold cursor-pointer ${
-                                                mode === 'view'
-                                                  ? 'bg-slate-800 text-white'
-                                                  : 'bg-white text-slate-600 hover:bg-slate-100'
-                                              }`}
-                                            >
-                                              View Only
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setNewAdminPageAccess((prev) => ({ ...prev, [pg.key]: 'edit' }))
-                                              }
-                                              className={`px-1.5 py-0.5 text-[10px] font-bold cursor-pointer ${
-                                                mode === 'edit'
-                                                  ? 'bg-emerald-600 text-white'
-                                                  : 'bg-white text-slate-600 hover:bg-slate-100'
-                                              }`}
-                                            >
-                                              Edit
-                                            </button>
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            </div>
-                          )}
-
-                          <button
-                            type="submit"
-                            disabled={
-                              !selectedPegawaiIdForAdmin ||
-                              (newAdminLevelId !== 'SUPER_ADMIN' && newAdminSelectedJabatans.length === 0)
-                            }
-                            className="w-full mt-3 py-2.5 px-4 text-xs font-bold text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                          >
-                            Cipta ID Pengguna Sekarang
-                          </button>
-                        </form>
+                        )}
                       </div>
                     )}
                   </div>
@@ -4314,14 +3932,7 @@ export const AdminPage: React.FC = () => {
                               onChange={(e) => {
                                 const nextLvl = e.target.value as AdminLevelId;
                                 setEditAdminLevelId(nextLvl);
-                                if (
-                                  nextLvl === 'P_PB' ||
-                                  nextLvl === 'URUS_SETIA' ||
-                                  nextLvl === 'KETUA_JABATAN' ||
-                                  nextLvl === 'SUPER_ADMIN'
-                                ) {
-                                  setEditAdminPageAccess(getDefaultPageAccessForLevel(nextLvl));
-                                }
+                                setEditAdminPageAccess(getDefaultPageAccessForLevel(nextLvl));
                               }}
                               className="w-full py-2 px-3 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-slate-900 font-bold disabled:bg-slate-100"
                             >
@@ -4494,20 +4105,16 @@ export const AdminPage: React.FC = () => {
                                 <label className="block font-bold text-slate-700 uppercase tracking-wider text-[11px]">
                                   2. KEBENARAN VIEW/PAPAR PAGE (View Only / Edit):
                                 </label>
-                                {(editAdminLevelId === 'P_PB' ||
-                                  editAdminLevelId === 'URUS_SETIA' ||
-                                  editAdminLevelId === 'KETUA_JABATAN') && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setEditAdminPageAccess(getDefaultPageAccessForLevel(editAdminLevelId))
-                                    }
-                                    className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 rounded border border-indigo-200 cursor-pointer"
-                                    title="Tetapkan pilihan lalai mengikut Level ID ini"
-                                  >
-                                    Set Lalai Level ID
-                                  </button>
-                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditAdminPageAccess(getDefaultPageAccessForLevel(editAdminLevelId))
+                                  }
+                                  className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 rounded border border-indigo-200 cursor-pointer"
+                                  title="Tetapkan pilihan lalai mengikut Level ID ini"
+                                >
+                                  Set Lalai Level ID
+                                </button>
                               </div>
                               <div className="space-y-1 bg-slate-50 p-2.5 rounded border border-slate-200 max-h-48 overflow-y-auto">
                                 {AVAILABLE_PAGES.map((pg) => {

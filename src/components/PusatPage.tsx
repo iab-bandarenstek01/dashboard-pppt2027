@@ -191,28 +191,41 @@ export const PusatPage: React.FC = () => {
   const [chatTopik, setChatTopik] = useState<MessageTopik>('BAKI');
   const [chatText, setChatText] = useState<string>('');
 
-  // By default show Section 1 (1. Nama Pusat) and Section 2 (2. Ringkasan Statistik Pusat)
-  const [expandedSections, setExpandedSections] = useState<{
-    statistikPusat: boolean;
-    dashboardPusat: boolean;
-    s2: boolean;
-    s2b: boolean;
-    s2c: boolean;
-    chat: boolean;
-    pelaporan: boolean;
-  }>({
-    statistikPusat: true,
-    dashboardPusat: false,
-    s2: false,
-    s2b: false,
-    s2c: false,
-    chat: false,
-    pelaporan: false,
-  });
+  type PusatSectionKey =
+    | 'statistikPusat'
+    | 'dashboardPusat'
+    | 's2'
+    | 's2b'
+    | 's2c'
+    | 'chat'
+    | 'pelaporan';
 
-  const toggleSection = (key: keyof typeof expandedSections) => {
-    setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
+  // By default paparkan dahulu bahagian Ringkasan Statistik Pusat
+  const [activeSection, setActiveSection] = useState<PusatSectionKey>('statistikPusat');
+
+  const pusatSectionOptions = useMemo(() => {
+    const list: Array<{ key: PusatSectionKey; label: string }> = [
+      { key: 'statistikPusat', label: '2. Ringkasan Statistik Pusat' },
+      { key: 'dashboardPusat', label: '3. Dashboard Pusat · Analitik, Kewangan BK65 & Kalendar' },
+      { key: 's2', label: '4. Senarai Jabatan & Pecahan OS Kewangan' },
+      { key: 's2b', label: '5. Agihan Kepada Jabatan Mengikut OS' },
+      { key: 's2c', label: '6. Rekod Agihan Kepada Jabatan Mengikut Pecahan OS' },
+    ];
+    if (canUsePusatJabatanChat) {
+      list.push({
+        key: 'chat',
+        label: '7. Saluran Sulit · Komunikasi Baki, Penarikan & Pemulangan Peruntukan',
+      });
+    }
+    list.push({
+      key: 'pelaporan',
+      label: `${canUsePusatJabatanChat ? '8.' : '7.'} Modul Pelaporan Rasmi Pusat · Preview, Tapis Medan & Muat Turun`,
+    });
+    return list;
+  }, [canUsePusatJabatanChat]);
+
+  const resolvedActiveSection: PusatSectionKey =
+    activeSection === 'chat' && !canUsePusatJabatanChat ? 'statistikPusat' : activeSection;
 
   useEffect(() => {
     if (authorizedPusatList.length === 0) {
@@ -997,14 +1010,44 @@ export const PusatPage: React.FC = () => {
       </section>
 
       {/* ================================================================= */}
+      {/* DROPDOWN PILIHAN BAHAGIAN PAPARAN PAGE PUSAT                      */}
+      {/* ================================================================= */}
+      <section className="bg-white border border-slate-200 rounded-2xl px-5 py-4 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <label
+              htmlFor="pusat-section-select"
+              className="block text-[11px] font-bold uppercase tracking-wider text-blue-700"
+            >
+              Pilihan Paparan Bahagian (Page Pusat)
+            </label>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Pilih bahagian daripada menu dropdown untuk dipaparkan.
+            </p>
+          </div>
+          <div className="w-full sm:w-auto sm:min-w-[360px] lg:min-w-[440px]">
+            <select
+              id="pusat-section-select"
+              value={resolvedActiveSection}
+              onChange={(e) => setActiveSection(e.target.value as PusatSectionKey)}
+              className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-bold text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
+            >
+              {pusatSectionOptions.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      {/* ================================================================= */}
       {/* 2. RINGKASAN STATISTIK PUSAT                                      */}
       {/* ================================================================= */}
+      {resolvedActiveSection === 'statistikPusat' && (
       <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-        <button
-          type="button"
-          onClick={() => toggleSection('statistikPusat')}
-          className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-        >
+        <div className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
               2. Ringkasan Statistik Pusat
@@ -1020,18 +1063,9 @@ export const PusatPage: React.FC = () => {
             <span className="text-xs font-bold text-slate-600 tabular-nums">
               {jabatansUnderPusat.length} Jabatan · {pusatStatusKpis.total} Program
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg whitespace-nowrap">
-              <span>{expandedSections.statistikPusat ? 'Sembunyi' : 'Papar'}</span>
-              {expandedSections.statistikPusat ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
-              )}
-            </span>
           </div>
-        </button>
+        </div>
 
-        {expandedSections.statistikPusat && (
           <div className="px-6 pb-6 pt-4 border-t border-slate-100 space-y-5">
             {/* Kumpulan 1: Jabatan & Pegawai (Hijau) */}
             <div className="space-y-2">
@@ -1319,34 +1353,34 @@ export const PusatPage: React.FC = () => {
               rows={pusatKewanganCatalogRows}
             />
           </div>
-        )}
       </section>
+      )}
 
       {/* ================================================================= */}
       {/* 3. DASHBOARD PUSAT                                                */}
       {/* ================================================================= */}
-      <DashboardPusatSection
-        selectedPusat={selectedPusat}
-        filterTahun={filterTahun}
-        jabatansUnderPusat={jabatansUnderPusat}
-        pusatPrograms={pusatPrograms}
-        allPusatPrograms={allPusatPrograms}
-        pusatOfficers={pusatOfficers}
-        isExpanded={expandedSections.dashboardPusat}
-        onToggleExpand={() => toggleSection('dashboardPusat')}
-        onViewProgram={viewProgramDetail}
-        onDrillDown={(title, subtitle, items) => setDrillModal({ title, subtitle, items })}
-      />
+      {resolvedActiveSection === 'dashboardPusat' && (
+        <DashboardPusatSection
+          selectedPusat={selectedPusat}
+          filterTahun={filterTahun}
+          jabatansUnderPusat={jabatansUnderPusat}
+          pusatPrograms={pusatPrograms}
+          allPusatPrograms={allPusatPrograms}
+          pusatOfficers={pusatOfficers}
+          isExpanded={true}
+          onToggleExpand={() => {}}
+          hideCollapseToggle={true}
+          onViewProgram={viewProgramDetail}
+          onDrillDown={(title, subtitle, items) => setDrillModal({ title, subtitle, items })}
+        />
+      )}
 
       {/* ================================================================= */}
       {/* 4. SENARAI JABATAN & PECAHAN OS KEWANGAN                          */}
       {/* ================================================================= */}
+      {resolvedActiveSection === 's2' && (
       <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-        <button
-          type="button"
-          onClick={() => toggleSection('s2')}
-          className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-        >
+        <div className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
               4. Senarai Jabatan &amp; Pecahan OS Kewangan
@@ -1362,14 +1396,9 @@ export const PusatPage: React.FC = () => {
             <span className="text-xs font-bold text-slate-600 tabular-nums">
               {jabatansUnderPusat.length} Jabatan Aktif
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg whitespace-nowrap">
-              <span>{expandedSections.s2 ? 'Sembunyi' : 'Papar'}</span>
-              {expandedSections.s2 ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </span>
           </div>
-        </button>
+        </div>
 
-        {expandedSections.s2 && (
           <div className="px-6 pb-6 pt-4 border-t border-slate-100">
             {jabatanMetricsList.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-200">
@@ -1673,18 +1702,15 @@ export const PusatPage: React.FC = () => {
               </div>
             )}
           </div>
-        )}
       </section>
+      )}
 
       {/* ================================================================= */}
       {/* 2B. AGIHAN KEPADA JABATAN MENGIKUT PECAHAN OS                     */}
       {/* ================================================================= */}
+      {resolvedActiveSection === 's2b' && (
       <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-        <button
-          type="button"
-          onClick={() => toggleSection('s2b')}
-          className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-        >
+        <div className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
               5. Agihan Kepada Jabatan Mengikut OS
@@ -1700,14 +1726,9 @@ export const PusatPage: React.FC = () => {
             <span className="text-xs font-bold text-indigo-800 font-mono tabular-nums">
               Baki: {formatRMWithPrefix(pusatPool.bakiPusatUntukAgihan.total)}
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg whitespace-nowrap">
-              <span>{expandedSections.s2b ? 'Sembunyi' : 'Papar'}</span>
-              {expandedSections.s2b ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </span>
           </div>
-        </button>
+        </div>
 
-        {expandedSections.s2b && (
           <div className="px-6 pb-6 pt-4 border-t border-slate-100 space-y-5">
             {filterTahun === 'SEMUA' && (
               <div className="flex items-center justify-end gap-2">
@@ -1959,18 +1980,15 @@ export const PusatPage: React.FC = () => {
               </form>
             )}
           </div>
-        )}
       </section>
+      )}
 
       {/* ================================================================= */}
       {/* 2C. REKOD AGIHAN KEPADA SETIAP JABATAN OLEH KETUA PUSAT           */}
       {/* ================================================================= */}
+      {resolvedActiveSection === 's2c' && (
       <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-        <button
-          type="button"
-          onClick={() => toggleSection('s2c')}
-          className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-        >
+        <div className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
               6. Rekod Agihan Kepada Jabatan Mengikut Pecahan OS
@@ -1982,15 +2000,8 @@ export const PusatPage: React.FC = () => {
               Butang padam bagi Ketua Pusat hanya aktif selama 3 hari selepas agihan direkodkan; selepas itu hanya Super Admin boleh memadam.
             </p>
           </div>
-          <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg whitespace-nowrap">
-              <span>{expandedSections.s2c ? 'Sembunyi' : 'Papar'}</span>
-              {expandedSections.s2c ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </span>
-          </div>
-        </button>
+        </div>
 
-        {expandedSections.s2c && (
           <div className="px-6 pb-6 pt-4 border-t border-slate-100">
             {jabatansUnderPusat.length === 0 ? (
               <div className="py-6 text-center text-xs text-slate-400">
@@ -2124,18 +2135,19 @@ export const PusatPage: React.FC = () => {
               </div>
             )}
           </div>
-        )}
       </section>
+      )}
 
       {/* ================================================================= */}
       {/* KOMUNIKASI EKSLUSIF KETUA PUSAT & KETUA JABATAN                   */}
       {/* ================================================================= */}
-      {canUsePusatJabatanChat && (
+      {canUsePusatJabatanChat && resolvedActiveSection === 'chat' && (
         <PusatJabatanChatSection
           mode="pusat"
           sectionNumber="7."
-          isExpanded={expandedSections.chat}
-          onToggleExpand={() => toggleSection('chat')}
+          isExpanded={true}
+          onToggleExpand={() => {}}
+          hideCollapseToggle={true}
           title="Komunikasi Baki, Penarikan & Pemulangan Peruntukan"
           subtitle={`Saluran perbincangan antara Ketua Pusat (${selectedPusat || '-'}) dan Ketua Jabatan`}
           messages={filteredPusatMessages}
@@ -2160,27 +2172,30 @@ export const PusatPage: React.FC = () => {
       {/* ================================================================= */}
       {/* 8. MODUL PELAPORAN RASMI PUSAT                                    */}
       {/* ================================================================= */}
-      <PusatPelaporanSection
-        sectionNumber={canUsePusatJabatanChat ? '8.' : '7.'}
-        selectedPusat={selectedPusat}
-        filterTahun={filterTahun}
-        jabatansUnderPusat={jabatansUnderPusat}
-        pusatPrograms={pusatPrograms}
-        pusatOfficers={pusatOfficers}
-        allPegawaiList={pegawaiList}
-        isExpanded={expandedSections.pelaporan}
-        onToggleExpand={() => toggleSection('pelaporan')}
-        onLogExport={(description) =>
-          logActivity({
-            action_type: 'EXPORT',
-            module_name: 'Page Pusat · Modul Pelaporan Rasmi Pusat',
-            activity_description: description,
-            record_id: selectedPusat || 'IAB',
-            status: 'SUCCESS',
-          })
-        }
-        onNotify={showNotification}
-      />
+      {resolvedActiveSection === 'pelaporan' && (
+        <PusatPelaporanSection
+          sectionNumber={canUsePusatJabatanChat ? '8.' : '7.'}
+          selectedPusat={selectedPusat}
+          filterTahun={filterTahun}
+          jabatansUnderPusat={jabatansUnderPusat}
+          pusatPrograms={pusatPrograms}
+          pusatOfficers={pusatOfficers}
+          allPegawaiList={pegawaiList}
+          isExpanded={true}
+          onToggleExpand={() => {}}
+          hideCollapseToggle={true}
+          onLogExport={(description) =>
+            logActivity({
+              action_type: 'EXPORT',
+              module_name: 'Page Pusat · Modul Pelaporan Rasmi Pusat',
+              activity_description: description,
+              record_id: selectedPusat || 'IAB',
+              status: 'SUCCESS',
+            })
+          }
+          onNotify={showNotification}
+        />
+      )}
 
       {/* Drill-down Jabatan Modal */}
       {jabatanDrillModal && (

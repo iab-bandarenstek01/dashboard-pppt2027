@@ -162,6 +162,55 @@ export const ADMIN_LEVEL_OPTIONS: Array<{
   },
 ];
 
+export const SYSTEM_PAGE_OPTIONS = [
+  { key: 'DASHBOARD BERSEPADU', label: 'DASHBOARD BERSEPADU' },
+  { key: 'IAB ALL', label: 'PAGE IAB ALL' },
+  { key: 'KLUSTER KHIDMAT PROFESIONAL', label: 'PAGE KLUSTER KHIDMAT PROFESIONAL' },
+  { key: 'KLUSTER KHIDMAT LATIHAN', label: 'PAGE KLUSTER KHIDMAT LATIHAN' },
+  { key: 'PERINCIAN PROGRAM', label: 'PERINCIAN PROGRAM' },
+  { key: 'ANALISIS PEGAWAI', label: 'ANALISIS PEGAWAI MENGIKUT PROGRAM' },
+  { key: 'PUSAT', label: 'PAGE PUSAT' },
+  { key: 'JABATAN', label: 'PAGE JABATAN' },
+  { key: 'PEGAWAI', label: 'PAGE PEGAWAI' },
+  { key: 'PERUNTUKAN', label: 'PERUNTUKAN' },
+  { key: 'PERBELANJAAN', label: 'PERBELANJAAN' },
+  { key: 'SUBWARAN', label: 'SUBWARAN' },
+  { key: 'BAKI PERUNTUKAN', label: 'BAKI PERUNTUKAN' },
+  { key: 'ADMIN MONITORING DASHBOARD', label: 'ADMIN MONITORING DASHBOARD' },
+] as const;
+
+export type LevelDefaultPageAccessMap = Record<AdminLevelId, Record<string, AccessMode>>;
+
+export const BUILTIN_LEVEL_DEFAULT_PAGE_ACCESS: LevelDefaultPageAccessMap = {
+  SUPER_ADMIN: SYSTEM_PAGE_OPTIONS.reduce((acc, pg) => {
+    acc[pg.key] = 'edit';
+    return acc;
+  }, {} as Record<string, AccessMode>),
+  KETUA_PUSAT: {
+    'PERINCIAN PROGRAM': 'edit',
+    PEGAWAI: 'view',
+    'ANALISIS PEGAWAI': 'view',
+    PUSAT: 'edit',
+    JABATAN: 'view',
+  },
+  KETUA_JABATAN: {
+    'PERINCIAN PROGRAM': 'edit',
+    PEGAWAI: 'view',
+    'ANALISIS PEGAWAI': 'view',
+    JABATAN: 'edit',
+  },
+  PENGARAH: {},
+  TPP_TPL: {},
+  P_PB: {
+    'PERINCIAN PROGRAM': 'edit',
+    PEGAWAI: 'edit',
+  },
+  URUS_SETIA: {
+    'PERINCIAN PROGRAM': 'edit',
+    PEGAWAI: 'edit',
+  },
+};
+
 export const getAdminLevelLabel = (levelId?: AdminLevelId | string, role?: AdminRole): string => {
   if (role === 'SUPER_ADMIN' || levelId === 'SUPER_ADMIN') return 'Super Admin';
   switch (levelId) {

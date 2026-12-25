@@ -31,6 +31,7 @@ interface DashboardPusatSectionProps {
   pusatOfficers: Pegawai[];
   isExpanded: boolean;
   onToggleExpand: () => void;
+  hideCollapseToggle?: boolean;
   onViewProgram: (p: ProgramItem) => void;
   onDrillDown: (title: string, subtitle: string, items: ProgramItem[]) => void;
 }
@@ -53,6 +54,7 @@ export const DashboardPusatSection: React.FC<DashboardPusatSectionProps> = ({
   pusatOfficers,
   isExpanded,
   onToggleExpand,
+  hideCollapseToggle = false,
   onViewProgram,
   onDrillDown,
 }) => {
@@ -126,40 +128,68 @@ export const DashboardPusatSection: React.FC<DashboardPusatSectionProps> = ({
 
   return (
     <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-      {/* Collapsible Header */}
-      <button
-        type="button"
-        onClick={onToggleExpand}
-        className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left bg-slate-50/70 hover:bg-slate-100/70 transition-colors cursor-pointer"
-      >
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-blue-900">
-            3. Dashboard Pusat · Analitik, Kewangan BK65 &amp; Kalendar
-          </span>
-          <h3 className="text-base font-bold text-slate-900 mt-0.5 flex items-center gap-2">
-            <Landmark className="w-4 h-4 text-blue-900" />
-            <span>DASHBOARD PUSAT ({selectedPusat || '-'})</span>
-          </h3>
-          <p className="text-[11px] text-slate-500 mt-0.5">
-            Paparan bersepadu taburan bulanan, pecahan kewangan BK65 mengikut Kod OS, pemantauan tarikh dan kalendar berpusat.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-          <div className="text-right">
-            <span className="text-[10px] font-bold uppercase text-slate-400 block">
-              Skop Paparan
+      {/* Header */}
+      {hideCollapseToggle ? (
+        <div className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left bg-slate-50/70">
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-900">
+              3. Dashboard Pusat · Analitik, Kewangan BK65 &amp; Kalendar
             </span>
-            <span className="text-xs font-black text-slate-900 font-mono tabular-nums">
-              {statusKpis.total} Program · {filterTahun === 'SEMUA' ? 'Semua Tahun' : `Tahun ${filterTahun}`}
+            <h3 className="text-base font-bold text-slate-900 mt-0.5 flex items-center gap-2">
+              <Landmark className="w-4 h-4 text-blue-900" />
+              <span>DASHBOARD PUSAT ({selectedPusat || '-'})</span>
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Paparan bersepadu taburan bulanan, pecahan kewangan BK65 mengikut Kod OS, pemantauan tarikh dan kalendar berpusat.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+            <div className="text-right">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                Skop Paparan
+              </span>
+              <span className="text-xs font-black text-slate-900 font-mono tabular-nums">
+                {statusKpis.total} Program · {filterTahun === 'SEMUA' ? 'Semua Tahun' : `Tahun ${filterTahun}`}
+              </span>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={onToggleExpand}
+          className="w-full px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left bg-slate-50/70 hover:bg-slate-100/70 transition-colors cursor-pointer"
+        >
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-900">
+              3. Dashboard Pusat · Analitik, Kewangan BK65 &amp; Kalendar
+            </span>
+            <h3 className="text-base font-bold text-slate-900 mt-0.5 flex items-center gap-2">
+              <Landmark className="w-4 h-4 text-blue-900" />
+              <span>DASHBOARD PUSAT ({selectedPusat || '-'})</span>
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Paparan bersepadu taburan bulanan, pecahan kewangan BK65 mengikut Kod OS, pemantauan tarikh dan kalendar berpusat.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+            <div className="text-right">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                Skop Paparan
+              </span>
+              <span className="text-xs font-black text-slate-900 font-mono tabular-nums">
+                {statusKpis.total} Program · {filterTahun === 'SEMUA' ? 'Semua Tahun' : `Tahun ${filterTahun}`}
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg whitespace-nowrap">
+              <span>{isExpanded ? 'Sembunyi' : 'Papar'}</span>
+              {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </span>
           </div>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg whitespace-nowrap">
-            <span>{isExpanded ? 'Sembunyi' : 'Papar'}</span>
-            {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </span>
-        </div>
-      </button>
+        </button>
+      )}
 
       {isExpanded && (
         <div className="p-5 sm:p-6 border-t border-slate-200 bg-slate-50/40 space-y-6">

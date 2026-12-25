@@ -18,12 +18,16 @@ interface FilterBarProps {
   showTahunBulan?: boolean;
   showStatusFilter?: boolean;
   hidePusatJabatan?: boolean;
+  filteredCount?: number;
+  totalCount?: number;
 }
 
 export const FilterBar: React.FC<FilterBarProps> = ({
   showTahunBulan = true,
   showStatusFilter = true,
   hidePusatJabatan = false,
+  filteredCount,
+  totalCount,
 }) => {
   const {
     filters,
@@ -167,7 +171,16 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             </span>
           )}
           <span className="text-xs text-slate-500 tabular-nums ml-2">
-            ({filteredPrograms.length} daripada {programs.length} rekod)
+            {(() => {
+              const shown = typeof filteredCount === 'number' ? filteredCount : filteredPrograms.length;
+              const baseTotal =
+                shown === 0
+                  ? 0
+                  : typeof totalCount === 'number'
+                  ? totalCount
+                  : programs.length;
+              return `(${shown} daripada ${baseTotal} rekod)`;
+            })()}
           </span>
         </div>
 
